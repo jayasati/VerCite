@@ -150,6 +150,57 @@ def lookup_report(path: Path, offline: bool = False, abstracts: Path | None = No
     return 0
 
 
+def default_device() -> str:
+    try:
+        import torch
+    except ImportError:
+        return "cpu"
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def check_report_command(path: Path, offline: bool, abstracts: Path | None, refresh: bool,
+                         device: str, output: Path | None) -> int:
+    """Phase 11: read, map, look up and verify a report; JSON to stdout or --output.
+
+    Exit 0 = done; 2 = file could not be read; 3 = done but models not installed (no verdicts)."""
+    import json
+
+    from vericite.lookup.cache import PaperCache, cache_path
+    from vericite.lookup.resolve import Resolver, load_offline_abstracts
+    from vericite.lookup.semantic_scholar import default_client
+    from vericite.report.check import check_mapping, load_models
+    from vericite.report.extract import ExtractionError, extract_upload
+    from vericite.report.mapping import map_citations
+
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        mapping = map_citations(extract_upload(path.name, path.read_bytes()))
+        offline_abstracts = load_offline_abstracts(abstracts) if abstracts else None
+    except ExtractionError as error:
+        print(f"{error.code}: {error}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as error:
+        print(f"cannot_read: {error}", file=sys.stderr)
+        return 2
+    settings = load_settings()
+    resolver = Resolver(None if offline else default_client(), PaperCache(cache_path(settings.data_dir)),
+                        offline_abstracts, offline=offline, refresh=refresh)
+    pipeline, models = load_models(settings.checkpoint_dir, device or default_device())
+    if not models.available:
+        print(f"{models.detail['error']}: {models.detail['cause']}", file=sys.stderr)
+    progress = lambda done, total: print(f"\rverified {done} pair(s)", end="", file=sys.stderr, flush=True)
+    check = check_mapping(mapping, resolver, pipeline, models, progress=progress)
+    print(file=sys.stderr)
+    text = json.dumps(check.to_dict(), indent=2, ensure_ascii=False)
+    if output:
+        output.write_text(text + "\n", encoding="utf-8")
+        print(f"written to {output}", file=sys.stderr)
+    else:
+        print(text)
+    return 0 if models.available else 3
+
+
 def clear_paper_cache() -> int:
     from vericite.lookup.cache import cache_path, clear_cache
 
@@ -171,6 +222,13 @@ def main(argv: list[str] | None = None) -> int:
     lookup_parser.add_argument("--offline", action="store_true", help="no network: use only the cache and --abstracts")
     lookup_parser.add_argument("--abstracts", type=Path, help="JSON {doi: {title, abstract, year}} you supply")
     lookup_parser.add_argument("--refresh", action="store_true", help="ignore cached answers and fetch again")
+    check_parser = commands.add_parser("check-report", help="read, map, look up and verify a report with the Phase 6 models (JSON)")
+    check_parser.add_argument("file", type=Path)
+    check_parser.add_argument("--offline", action="store_true", help="no network: use only the cache and --abstracts")
+    check_parser.add_argument("--abstracts", type=Path, help="JSON {doi: {title, abstract, year}} you supply")
+    check_parser.add_argument("--refresh", action="store_true", help="ignore cached answers and fetch again")
+    check_parser.add_argument("--device", choices=("cpu", "cuda"), help="default: cuda if available, else cpu")
+    check_parser.add_argument("--output", type=Path, help="write the JSON here instead of printing it")
     commands.add_parser("clear-cache", help="delete the local paper cache (data/cache/papers.sqlite)")
     commands.add_parser("download", help="download SciFact and HealthVer into data/raw")
     commands.add_parser("prepare", help="validate raw data, split, build examples")
@@ -196,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
         return extract_report(args.file, map_citations=True)
     if args.command == "lookup-report":
         return lookup_report(args.file, args.offline, args.abstracts, args.refresh)
+    if args.command == "check-report":
+        return check_report_command(args.file, args.offline, args.abstracts, args.refresh, args.device, args.output)
     if args.command == "clear-cache":
         return clear_paper_cache()
     if args.command == "download":

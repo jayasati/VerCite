@@ -68,6 +68,9 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 - Paper lookup: `vericite/lookup/` (`Resolver`, `lookup_mapping`); `python -m vericite lookup-report <file>
   [--offline] [--abstracts f] [--refresh]`, `clear-cache`. Endpoints/limits only as documented (D-056);
   thresholds D-057. Tests use the fake transport, never the network. Never print or log the API key.
+- Report check: `vericite/report/check.py` `check_mapping(mapping, resolver, pipeline, models)`;
+  `python -m vericite check-report <file> …` (exit 3 = models not installed). Only rows with
+  status None after lookup reach the model, one abstract per call; never a substitute model (D-059).
 - Never write regex code through shell heredocs (escapes get mangled); use the editor tools.
 - Locked until the final phase (D-005, D-037): official SciFact dev AND HealthVer test.
 - Pretrained weights in checkpoints/pretrained/ are read-only and never overwritten (D-021).

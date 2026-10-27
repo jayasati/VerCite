@@ -1,58 +1,54 @@
-# Next phase prompt — Phase 11: report-check engine and export
+# Next phase prompt — Phase 12: final held-out evaluation (once, frozen)
 
-*Run only after the team approves Phase 10. Not executed automatically.*
+*Run only after the team approves Phase 11. Not executed automatically.*
 
-Read `CLAUDE.md`, `docs/PRODUCT_SPEC.md` (§5–§7, §9–§10), `docs/DECISIONS.md` (D-040–D-057),
-`docs/ARCHITECTURE.md`, `docs/PROJECT_STATE.md` / `.json`, `docs/PHASE_REPORTS/PHASE_06.md`
-(pipeline contract) and `PHASE_10.md`. Inspect `git status`. Do not rely on chat history.
+Read `CLAUDE.md`, `docs/PROJECT_STATE.md` / `.json`, `docs/DECISIONS.md` (D-005, D-013, D-028,
+D-037, D-038, D-046, D-050, D-059), `docs/EVALUATION.md`, `docs/ARCHITECTURE.md`,
+`docs/PHASE_REPORTS/PHASE_06.md` (validation results and evaluation settings), `PHASE_11.md`
+and `annotation/GUIDE.md`. Inspect `git status`. Do not rely on chat history.
 
-PRE-FLIGHT GATE
-- Phase 10 APPROVED in the project state. Otherwise stop.
-- No uncommitted team changes your work could overwrite.
-- `python -B -m pytest` passes (252 passed, 1 skipped at the end of Phase 10).
-- Both checkpoint folders exist (`checkpoints/finetuned/phase4_rationale_selector_seed42`,
-  `phase5_label_predictor_seed42`); if not, stop and say so — do not retrain.
+PRE-FLIGHT GATE (stop on any failure)
+- Phase 11 APPROVED in the project state.
+- Working tree clean, or only Claude Code's own state notes; commit hash recorded.
+- Both checkpoints present and their SHA-256 equal the Phase 6 fingerprints
+  (`c6472ba0…cbb3`, `174a806c…176f`); threshold 0.15 in `vericite_selector.json`.
+- Nothing has been tuned since Phase 6; no setting will change during this phase.
+- Real-report set (D-028): labels committed in `annotation/labels/` by the team **before** this
+  phase, adjudicated, with the commit hash. At the end of Phase 11 the folder was **empty**. If it is
+  still empty, run parts A and B only and record part C as BLOCKED (team task), unless the team decides
+  otherwise in writing.
 
 GOAL
-One call turns an uploaded report into a complete `ReportCheck` (PRODUCT_SPEC §7): extraction
-(Phase 8) → mapping (Phase 9) → lookup (Phase 10) → verification with the existing
-`VeriCitePipeline` (D-046) → JSON and CSV export. No UI.
+Measure the frozen system once on data never used for development, and report the numbers exactly.
 
 TASKS
-1. `vericite/report/check.py`: `check_report(filename, data: bytes, pipeline, resolver, ...) -> ReportCheck`.
-   Reuse `extract_upload`, `map_citations`, `lookup_mapping`; never re-implement them.
-   Abstract sentences come from `mapping.resolutions` (by `reference_number`), never from re-splitting.
-2. Verification: for every row with `status is None` after lookup, call
-   `pipeline.verify(row.claim_text_for_model, abstract_sentences)` and copy `verdict`,
-   `verdict_reason`, `evidence`, `scores` from `VerificationResult.to_dict()` unchanged; status
-   `VERIFIED`. Identical (claim text, paper) pairs are verified once and shared. Rows with any
-   other status keep `verdict = null`; the model never sees them.
-3. Failures: checkpoints missing or `PipelineLoadError` → mapping and lookup still returned, every
-   would-be-verified row `VERIFICATION_ERROR` (`model_unavailable`); an exception on one pair → that
-   row `VERIFICATION_ERROR` (`unexpected_error`), the rest continue.
-4. Report-level fields: `checked_at`, `vericite_version` (+ git commit if available, no failure if
-   not), `models` (checkpoint folder names, SHA-256 of the weight files — reuse the Phase 6
-   fingerprint code — threshold 0.15, max length), `warnings`, `counts` per status and per verdict.
-   File name only, never a path; never the full report text in the output beyond the row sentences.
-5. Export: `to_json()` (the §7 shape) and `to_csv()` (one line per row; evidence joined; scores as
-   columns; UTF-8 with BOM so Excel opens Greek letters correctly — justify or drop the BOM in a decision).
-6. CLI: `python -m vericite check-report <file> [--offline] [--abstracts f] [--refresh]
-   [--device cpu|cuda] [--json out.json] [--csv out.csv]` (stdout JSON when no output file).
-   Default device: cuda if available, else cpu. Show a one-line progress count on stderr.
-7. Tests with a **fake pipeline** (no model weights in tests) and the Phase 10 fake transport:
-   VERIFIED rows carry exactly the fake's output; NEI with `no_evidence_selected` stays a verdict;
-   non-null statuses never reach the pipeline; duplicate pairs verified once; model unavailable;
-   one pair raising; counts; JSON round trip; CSV columns and escaping (commas, quotes, newlines,
-   Greek letters); no file path or API key in any output.
-8. One real end-to-end run on `tests/fixtures/reports/sample_report.docx` with `--offline` and a
-   synthetic `--abstracts` file (CPU and GPU if available): record the real verdicts and timings in
-   TEST_LOG, labelled synthetic. Report **no accuracy** for reports — none is measured (D-017).
-9. Do NOT build any UI (Phase 13), train or tune anything, change the threshold, or open
-   `annotation/` labels, the SciFact dev split or HealthVer test (Phase 12).
+A. SciFact official dev (300 claims, D-005): the same two settings as Phase 6 — oracle abstracts and
+   BM25 top-3 — with the official metrics (`vericite/evaluation/`, EVALUATION.md). Reuse the Phase 6
+   evaluation functions (`pipeline_experiment.py`) with the split swapped; do not copy them. Report next
+   to the Phase 6 validation numbers and the Phase 3 baselines run on the same dev data (baselines
+   trained on train only, as before).
+B. HealthVer test (D-037): given-evidence macro-F1 (fine-tuned, NLI transfer, TF-IDF, majority) and the
+   pipeline setting, exactly as Phase 6 did on HealthVer dev.
+C. Real-report set (D-028), only if gate passes: run `check_mapping` (D-059) on the committed reports
+   with all settings frozen; compare with the adjudicated labels: confusion table over SUPPORTS /
+   CONTRADICTS / NEI / CITATION_NOT_FOUND / WRONG_PAPER(=NEEDS_REVIEW title_mismatch) / NO_ABSTRACT
+   (=ABSTRACT_UNAVAILABLE); inter-labeller agreement (raw %, Cohen's kappa) from the label files; lookup
+   outcomes. Record the date and that the lookups used the live API (results may differ later).
+D. One command, e.g. `python -m vericite evaluate-final`, writing to
+   `reports/generated/experiments/phase12_final_evaluation/` (metrics.json, predictions.jsonl, config with
+   fingerprints, data hashes and git commit). Run it **once**. If it crashes before writing metrics,
+   fix only the crash (not settings), document it, and rerun; if any metric was seen, record that.
+E. Bootstrap 95 % confidence intervals (claim-level resampling, fixed seed, 1000 resamples) for the main
+   SciFact and HealthVer metrics; state that intervals on the small real-report set are wide.
+F. Tests: the final command on tiny synthetic fixtures (no held-out data in tests); a test that the
+   held-out loaders are only called from the final-evaluation code.
+G. Do NOT: retrain, change the threshold, pick among checkpoints, tune on any result, rerun to improve
+   numbers, or build the UI (Phase 13).
 
 CLOSEOUT
-`docs/PHASE_REPORTS/PHASE_11.md` (what was built, real outputs, limitations, manual steps, 5 viva
-Q&A); update TEST_LOG, PROJECT_STATE (.md/.json → COMPLETED_WAITING_FOR_APPROVAL), DECISIONS,
-ARCHITECTURE, README, PRODUCT_SPEC (if the contract changed), CLAUDE.md; write but do not run
-NEXT_PHASE_PROMPT.md for Phase 12 (final held-out evaluation). Suggest a commit message; do not
-commit. Stop.
+`docs/PHASE_REPORTS/PHASE_12.md`: exact numbers with intervals, comparison table (baselines / validation /
+held-out), honest discussion of the validation→held-out drop, error examples (a few, quoted with IDs),
+limitations, manual steps, 5 viva Q&A. Update TEST_LOG, EVALUATION.md, PROJECT_STATE (.md/.json →
+COMPLETED_WAITING_FOR_APPROVAL, add `phase12_final` results), DECISIONS, README (results section with the
+"abstracts only, not calibrated" caveats). Write but do not run NEXT_PHASE_PROMPT.md for Phase 13 (app;
+needs P-14). Suggest a commit message; do not commit. Stop.

@@ -1,7 +1,7 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 10,
-  "phase_name": "Paper lookup and abstract retrieval",
+  "current_phase": 11,
+  "phase_name": "Report-check engine (Phase 6 models on resolved citations)",
   "phase_status": "APPROVED",
   "approved_scope": "Standalone local upload-and-check app (D-040): TXT/MD/DOCX (PDF excluded, D-049), numeric citations, Semantic Scholar abstract lookup by DOI, two-stage DeBERTa pipeline (D-046), JSON/CSV export; final held-out evaluation in Phase 12 (D-050). Spec: docs/PRODUCT_SPEC.md.",
   "compute_mode": "A_laptop_only",
@@ -36,7 +36,8 @@
     7,
     8,
     9,
-    10
+    10,
+    11
   ],
   "approved_phases": [
     0,
@@ -49,30 +50,24 @@
     7,
     8,
     9,
-    10
+    10,
+    11
   ],
   "changed_files": [
-    ".env.example",
-    ".gitignore",
     "CLAUDE.md",
     "README.md",
     "docs/ARCHITECTURE.md",
     "docs/DECISIONS.md",
     "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_10.md",
+    "docs/PHASE_REPORTS/PHASE_11.md",
     "docs/PRODUCT_SPEC.md",
     "docs/PROJECT_STATE.json",
     "docs/PROJECT_STATE.md",
     "docs/TEST_LOG.md",
-    "tests/test_config.py",
-    "tests/test_lookup.py",
+    "tests/fixtures/check/*",
+    "tests/test_check_report.py",
     "vericite/__main__.py",
-    "vericite/lookup/__init__.py",
-    "vericite/lookup/cache.py",
-    "vericite/lookup/matching.py",
-    "vericite/lookup/resolve.py",
-    "vericite/lookup/semantic_scholar.py",
-    "vericite/report/schema.py"
+    "vericite/report/check.py"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -288,6 +283,30 @@
       "phase": 10,
       "command": "python -B -m pytest (CPU)",
       "result": "252 passed, 1 skipped"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 11,
+      "command": "pytest tests/test_check_report.py",
+      "result": "18 passed (incl. real-model integration smoke test)"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 11,
+      "command": "7 mutations of check.py",
+      "result": "all caught"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 11,
+      "command": "check-report synthetic fixture, cuda + cpu, twice each",
+      "result": "6 VERIFIED, 5 model calls; identical repeats; cuda/cpu same verdicts (synthetic, not accuracy)"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 11,
+      "command": "python -B -m pytest",
+      "result": "270 passed, 1 skipped"
     }
   ],
   "actual_results": {
@@ -594,20 +613,22 @@
     "D-055",
     "D-056",
     "D-057",
-    "D-058"
+    "D-058",
+    "D-059",
+    "D-060"
   ],
   "pending_decisions": [
     "P-14 Streamlit for the app (recommended)",
     "P-16 second abstract source (optional)",
     "P-17 manual candidate choice in the app (optional)"
   ],
-  "git_commit_if_any": "0436100 (Phases 8-9 + approvals); a2ff038 (Phase 7) and earlier",
+  "git_commit_if_any": "01e37a3 (Phase 10 + approval); 0436100 (Phases 8-9 + approvals); a2ff038 (Phase 7) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": 11,
+  "next_allowed_phase": 12,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
@@ -646,7 +667,7 @@
     }
   },
   "team_tasks": [
-    "Build the real-report evaluation set per annotation/GUIDE.md and commit it before Phase 7 (D-028)",
+    "Build the real-report evaluation set per annotation/GUIDE.md and commit its labels before Phase 12 (D-028); annotation/labels/ is empty",
     "Run README setup in PowerShell",
     "Set up a private Git remote / back up checkpoints"
   ],
@@ -664,5 +685,23 @@
       "python -m vericite lookup-report <file> [--offline] [--abstracts f] [--refresh]",
       "python -m vericite clear-cache"
     ]
-  }
+  },
+  "report_check": {
+    "orchestrator": "vericite.report.check.check_mapping (D-059)",
+    "command": "python -m vericite check-report <file> [--offline] [--abstracts f] [--refresh] [--device cpu|cuda] [--output f.json]",
+    "exit_codes": {
+      "0": "done",
+      "2": "file unreadable",
+      "3": "done, models not installed (no verdicts)"
+    },
+    "phase6_artifacts_unchanged": true
+  },
+  "open_items_from_phase11_review": [
+    "git_commit is HEAD even with uncommitted changes -> mark '-dirty' (review #1)",
+    "models.detail.cause in exported JSON contains the absolute checkpoint path (review #2)",
+    "--device cuda without a GPU says 'models are not installed or cannot be loaded' (review #3)",
+    "PRODUCT_SPEC §7 names differ from code: source 'semantic_scholar_api', paper 'provider_paper_id' (review #4)",
+    "score_note does not mention evidence selector_score (review #5); unused import 'field' in check.py (#6)",
+    "CUDA_VISIBLE_DEVICES=\"\" does not hide the GPU here; earlier 'CPU' test-log runs used it (#7; use -1)"
+  ]
 }

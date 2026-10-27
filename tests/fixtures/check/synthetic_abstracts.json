@@ -1,0 +1,22 @@
+{
+  "10.1234/fake.1101": {
+    "title": "A synthetic randomised trial of Drug X in adults",
+    "year": 2020,
+    "abstract": "SYNTHETIC ABSTRACT, NOT A REAL STUDY. We randomised 200 adults with hypertension to Drug X or placebo for twelve weeks. Drug X lowered systolic blood pressure by 12 mmHg compared with placebo. Adverse events were rare and mild."
+  },
+  "10.1234/fake.1102": {
+    "title": "A second synthetic trial of Drug X",
+    "year": 2021,
+    "abstract": "SYNTHETIC ABSTRACT, NOT A REAL STUDY. We randomised 150 adults to Drug X or placebo. Systolic blood pressure fell by 8 mmHg in the Drug X group and did not change with placebo. No serious adverse events occurred."
+  },
+  "10.1234/fake.1103": {
+    "title": "A synthetic history of sleep medicine",
+    "year": 2019,
+    "abstract": "SYNTHETIC ABSTRACT, NOT A REAL STUDY. This review describes how sleep laboratories developed during the twentieth century. Early researchers recorded brain waves overnight. Modern clinics combine questionnaires with home monitoring."
+  },
+  "10.1234/fake.1104": {
+    "title": "Drug X and migraine: a synthetic note",
+    "year": 2018,
+    "abstract": ""
+  }
+}

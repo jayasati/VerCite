@@ -324,3 +324,20 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 101 | `python -m vericite lookup-report <scratch>/report.md --offline --abstracts <scratch>/abstracts.json` (synthetic report = `tests/test_lookup.py` REPORT; abstract file with one synthetic abstract) | exit 0; ref 1 resolved from `user_file` (2 sentences); refs 2, 4 `ABSTRACT_UNAVAILABLE`/`offline`; ref 3 `NEEDS_REVIEW`/`no_identifier`; 1 `UNCITED`; counts `abstract_unavailable: 2` |
 | 102 | `python -m vericite lookup-report tests/fixtures/reports/sample_report.docx --offline` (empty cache) | 5 × `ABSTRACT_UNAVAILABLE`/`offline`, 2 × `NEEDS_REVIEW`/`no_identifier`; cache file created empty, then `clear-cache` → deleted |
 | 103 | `python -B -m pytest` | **252 passed, 1 skipped** in 29.4s (skipped = live test, needs `VERICITE_LIVE_TESTS=1`) |
+
+## 2026-10-27 — Phase 11 (report-check engine)
+
+| # | Command | Result |
+|---|---|---|
+| 104 | pre-flight: `PROJECT_STATE.json`; `ls checkpoints/finetuned/`; `git status` | Phase 10 APPROVED, next 11; both Phase 6 checkpoint folders present; only the two state-file hash notes uncommitted |
+| 105 | `sha256_of(model.safetensors)` for both checkpoints | `c6472ba0…cbb3` / `174a806c…176f` = Phase 6 fingerprints |
+| 106 | `git diff ddc09b8 0436100 -- vericite/pipeline.py vericite/models/ vericite/text.py vericite/evaluation/rationale_threshold.py vericite/labels.py` | only the approved D1 change (`except Exception` → `PipelineLoadError`); inference path unchanged |
+| 107 | `VeriCitePipeline.load(...)` + one `verify` on a toy claim, cuda and cpu | loads; threshold 0.15, max length 256; cuda load 14.8 s / verify 1.65 s; cpu 6.2 s / 0.61 s |
+| 108 | `pytest tests/test_check_report.py` (first run) | 17 passed, 1 failed — test bug (my rewritten text left `[1, 2]` pointing at a missing reference); fixed with an explicit small report |
+| 109 | `pytest tests/test_check_report.py` | **18 passed** in 46.8 s (integration smoke test with real checkpoints ≈ 20 s, CLI test ≈ 14 s) |
+| 110 | 7 mutations of `check.py` (non-pending rows verified; wrong abstract chosen; pipeline-None branch removed; sharing removed; invalid-input check weakened; verdict overwritten; model status ignored) — fast tests only, `-B`, `__pycache__` cleared | all 7 caught; file restored (`diff` clean) |
+| 111 | `python -m vericite check-report tests/fixtures/check/synthetic_report.md --offline --abstracts tests/fixtures/check/synthetic_abstracts.json --device cuda` and `--device cpu`, each twice | exit 0; 6 VERIFIED (SUPPORTS 4, CONTRADICTS 1, NEI 1 `no_evidence_selected`), 1 ABSTRACT_UNAVAILABLE, 1 NEEDS_REVIEW, 1 UNCITED; 5 model calls; repeat runs identical; cuda vs cpu same verdicts and evidence, max score difference 3.1e-7; wall 32.5 s (cuda) / 33.7 s (cpu) incl. loading and hashing. **Synthetic text — not an accuracy result** |
+| 112 | `python -B -m pytest` | **270 passed, 1 skipped** in 55.6 s (skipped = live API test) |
+| 113 | `sha256sum reports/generated/experiments/phase6_pipeline_evaluation/*` before and after the phase | unchanged (`8ee0dea6…`, `d4b0ef02…`, `90d580c5…`) |
+| 114 | approval review (read-only): fingerprints, `pytest -rs`, `pytest tests/test_check_report.py -v`, Phase 6 hashes, manual step 1 re-run | all as before; integration test PASSED (ran); CLI rows/resolutions/models identical to run 111 except `checked_at` |
+| 115 | review probe: `CUDA_VISIBLE_DEVICES=""` vs `-1` | `""` → `torch.cuda.is_available()` **True** (0 devices), GPU not hidden; `-1` → False. `check-report --device cuda` with `-1` → exit 3, cause "No CUDA GPUs are available" |

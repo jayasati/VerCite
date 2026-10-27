@@ -2,7 +2,7 @@
 
 *Only approved decisions go here. See docs/DECISIONS.md for why.*
 
-## Current actual state (2026-10-27, end of Phase 10)
+## Current actual state (2026-10-27, end of Phase 11)
 - `VerCite/` is a Git repository (branch `main`, no remote).
 - VeriCite is a **standalone verifier** (D-004). It does not integrate with any
   research assistant; it takes (claim sentence, abstract text) as input.
@@ -24,7 +24,7 @@
     `vericite/train_rationale.py` (gate, smoke, training), `vericite/evaluation/
     rationale_threshold.py` (shared ≤3-sentence selection + threshold tuning),
     `configs/rationale_selector.json` — Phase 4.
-  - `tests/`: 252 tests (+1 opt-in live test) on synthetic fixtures (CPU only); tiny-model helpers in `tests/conftest.py`;
+  - `tests/`: 270 tests (+1 opt-in live test; 1 real-model integration test when checkpoints exist) on synthetic fixtures (CPU only); tiny-model helpers in `tests/conftest.py`;
     `test_repo_hygiene.py` guards `.gitignore` (D-033).
   - `vericite/models/label.py` (label predictor, `LabelPredictor`), `vericite/train_label.py`,
     `vericite/label_experiment.py` (two-mode evaluation + pipeline), `vericite/training_utils.py`,
@@ -39,6 +39,8 @@
     citation markers, citation-aware sentences, claim-reference rows (`parse-report`) — Phase 9.
   - `vericite/lookup/`: `semantic_scholar.py` (urllib client), `matching.py` (D-057), `cache.py`
     (SQLite), `resolve.py` (`Resolver`, `lookup_mapping`; `lookup-report`, `clear-cache`) — Phase 10.
+  - `vericite/report/check.py`: `check_mapping` orchestrator, `verify_rows`, `load_models`, `ReportCheck`
+    (`check-report`) — Phase 11 (D-059).
 
 ```
 data/raw/ --(scifact.load_*, validate)--> Claims + Corpus
@@ -107,7 +109,7 @@ user's browser (localhost only)
 UI layer (Streamlit if P-14) — thin: no logic, calls check_report()        Phase 13
    │
    ▼
-vericite/report/ check_report(path, ...) -> ReportCheck                       Phase 11
+vericite/report/check.py check_mapping(mapping, ...) -> ReportCheck  BUILT    Phase 11
    ├─ readers: TXT / MD / DOCX (stdlib); PDF excluded (D-049)   BUILT        Phase 8
    ├─ citation parser: [n], lists, ranges; reference list + DOIs   BUILT    Phase 9
    ├─ paper lookup: cache (SQLite) → Semantic Scholar API (urllib)  BUILT    Phase 10

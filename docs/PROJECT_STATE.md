@@ -4,20 +4,19 @@
 
 | Field | Value |
 |---|---|
-| Current phase | **10 — Paper lookup and abstract retrieval** |
-| Phase status | **APPROVED** (D-058) |
+| Current phase | **11 — Report-check engine** |
+| Phase status | **APPROVED** (D-060) |
 | Product | **Standalone local upload-and-check app** (D-040); spec `docs/PRODUCT_SPEC.md` |
 | Formats | TXT, Markdown, DOCX; PDF excluded (D-049) |
 | Citation style | numeric brackets + numbered reference list (D-042, D-053) |
 | Compute mode | **A — laptop only** (D-025); no training planned |
 | Models in use | selector `checkpoints/finetuned/phase4_rationale_selector_seed42` (threshold 0.15); label predictor `checkpoints/finetuned/phase5_label_predictor_seed42` |
 | Locked until final evaluation (Phase 12, D-050) | official SciFact dev **and** HealthVer test |
-| Next allowed phase | **Phase 11 — report-check engine & export**; prompt in `docs/NEXT_PHASE_PROMPT.md`; start when the team says so |
-| Git | branch `main`, no remote; Phases 8–9 committed as `0436100`; Phase 10 **not committed** |
+| Next allowed phase | **Phase 12 — final held-out evaluation**; prompt in `docs/NEXT_PHASE_PROMPT.md`; start when the team says so |
+| Git | branch `main`, no remote; Phase 10 `01e37a3`; Phase 11 **not committed** |
 
 ## Phase plan (D-047 as shifted by D-050)
-0–9 ✔ · 10 paper lookup & abstracts ✔ ·
-11 report-check engine & export · **12 final held-out evaluation** (SciFact dev, HealthVer test,
+0–10 ✔ · 11 report-check engine ✔ · **12 final held-out evaluation** (SciFact dev, HealthVer test,
 real-report set D-028; once, frozen) · 13 standalone app · 14 hardening, documentation, release
 
 ## Completed work
@@ -28,15 +27,23 @@ real-report set D-028; once, frozen) · 13 standalone app · 14 hardening, docum
 - Phase 10: Semantic Scholar client (DOI, then title search per D-054), local title matching
   with measured thresholds (D-057), SQLite success-only cache, offline/`--abstracts` mode,
   `lookup-report` and `clear-cache` (`PHASE_10.md`, D-056). One live DOI check: HTTP 200.
+- Phase 11: `check_mapping` orchestrator runs the frozen Phase 6 pipeline on each resolved
+  (claim, abstract) pair; statuses kept distinct from verdicts; `check-report` command (JSON);
+  fake-pipeline tests + real-model integration smoke test (`PHASE_11.md`, D-059).
 
 ## Test evidence
-`python -m pytest` → **252 passed, 1 skipped** (live test; TEST_LOG run 103).
+`python -m pytest` → **270 passed, 1 skipped** (live API test; TEST_LOG run 112).
 
 ## Actual results (validation / HealthVer DEV — not held-out; unchanged since Phase 6)
 Oracle pipeline abstract-rationalized F1 0.732 (TF-IDF 0.314); BM25 top-3 0.486; HealthVer dev
 given-evidence macro-F1 0.574; HealthVer dev pipeline 0.456.
 
 ## Blockers / decisions needed
+- Phase 11 review (approved as READY): small open items in `PROJECT_STATE.json`
+  `open_items_from_phase11_review` — recommended before Phase 12: mark a dirty tree in `git_commit`,
+  and keep the absolute checkpoint path out of exported JSON.
+- Phase 12 part C needs the real-report labels (D-028) committed; `annotation/labels/` is empty.
+- CSV export not built (JSON only, D-059) — decide whether the app (Phase 13) needs it.
 - P-15 resolved (**D-054**): title lookup approved in principle for references without a DOI and
   with a reliably extracted title; 12 rules (only the title is sent; weak or ambiguous matches go
   to review; failed requests kept separate from not-found).

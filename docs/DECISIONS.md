@@ -700,6 +700,41 @@ lower case, only letters/digits, spaces collapsed). Measured on hand-made title 
   goes to review rather than being accepted. Wrong acceptance would verify a claim against the wrong
   abstract; review only costs the user a click.
 
+## D-059 — Report-check engine design (2026-10-27, Phase 11)
+- **One orchestrator:** `vericite/report/check.py` `check_mapping(mapping, resolver, pipeline, models)`
+  takes the parsed report (Phase 9 `ReportMapping`), runs paper lookup (Phase 10 `lookup_mapping`),
+  then `verify_rows`, and returns a `ReportCheck`. File reading stays in the CLI
+  (`extract_upload` + `map_citations`), model loading in `load_models`, formatting in `to_dict()`.
+- **Exactly the Phase 6 models:** `load_models` uses `VeriCitePipeline.load` on
+  `phase4_rationale_selector_seed42` / `phase5_label_predictor_seed42` (names imported from
+  `pipeline_experiment`), records their SHA-256 (equal to the Phase 6 fingerprints), threshold 0.15,
+  ≤3 evidence sentences, max length 256 and the device. Nothing in the ML path is re-implemented.
+- **What the model sees:** only rows whose status is still `None` after lookup; input = the claim
+  with markers removed + the sentences of that row's one abstract, exactly as split in Phase 10.
+  Never several abstracts at once. `[1, 2]` → two separate runs.
+- **Statuses added for this step:** `VERIFIED` (model ran); `VERIFICATION_ERROR` with reason
+  `model_unavailable` (checkpoints/torch missing or `PipelineLoadError`), `invalid_input` (empty claim
+  text or abstract sentence; checked before any call) or `unexpected_error (<ExceptionType>)` (that
+  row only; the rest continue). A model never substitutes for a missing one: no checkpoints → no verdicts.
+- **Shared result for identical inputs:** a dict keyed by the full input (claim text, tuple of
+  abstract sentences) within one run; same claim + same abstract → one call, result copied to each row.
+  No cache across runs (model outputs are not stored on disk).
+- **Scores:** `scores` = `VerificationResult.probabilities` unchanged (softmax of the label model on the
+  selected evidence); `null` when no evidence was selected or no verdict. The output carries
+  `score_note`: raw, not calibrated, not a probability of truth. The word "confidence" is not used.
+- **Audit fields:** `checked_at` (UTC), `vericite_version`, `git_commit` (short hash or null),
+  `models`, `model_calls`, `references`, `resolutions` (incl. abstract text and provenance).
+- **CLI:** `python -m vericite check-report <file> [--offline] [--abstracts f] [--refresh]
+  [--device cpu|cuda] [--output f.json]`; exit 0 done, 2 unreadable file, 3 done but models not
+  installed (message on stderr). JSON only: the team's Phase 11 prompt did not ask for CSV, so CSV
+  export is left to the app phase (Phase 13) and noted as open.
+
+## D-060 — Phase 11 approved (2026-10-27, team)
+- After a read-only approval review (verdict READY FOR TEAM APPROVAL): all 12 checks passed; 270 passed /
+  1 skipped (live API); the real-checkpoint integration test ran and passed; Phase 6 outputs unchanged;
+  CLI output reproduced. Seven small open items recorded in `PROJECT_STATE.json`
+  (`open_items_from_phase11_review`), not fixed in this approval.
+
 ## Pending decisions (need team approval; not decided)
 - P-14 Use Streamlit for the app (new dependency)? Recommended over FastAPI + HTML page.
 - P-16 Second abstract source (e.g. PubMed) when Semantic Scholar has none? Optional.

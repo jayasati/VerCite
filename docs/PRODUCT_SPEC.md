@@ -66,7 +66,7 @@ Numeric brackets with a numbered reference list:
 | `ABSTRACT_UNAVAILABLE` | the paper was identified but no abstract could be obtained (none published, or network unavailable — see reason) | no |
 | `NEEDS_REVIEW` | VeriCite could not map or identify safely (see reason) — a human must decide | no |
 | `UNCITED` | a sentence with no citation marker; listed, never judged | no |
-| `VERIFICATION_ERROR` | the model could not run (model unavailable, unexpected error) | no |
+| `VERIFICATION_ERROR` | the model could not run (`model_unavailable`, `invalid_input`, `unexpected_error`) | no |
 
 Rule: `CITATION_NOT_FOUND` is only used after a **successful** lookup that returned "not
 found" (HTTP 404 for the DOI, or a title search that ran and found no similar paper — D-054,
@@ -112,7 +112,8 @@ ReportCheck
                           label_sha256, threshold, max_length}
   warnings               [str]          e.g. unsupported_citation_style, no_reference_list,
                                         duplicate_reference, docx_tables_skipped
-  counts                 {status: n, verdict: n}
+  counts                 {status: {name: n}, verdict: {name: n}}
+  (Phase 11 adds: git_commit, score_note, model_calls, references, resolutions — D-059)
   rows                   [ClaimCitationResult]
 
 ClaimCitationResult

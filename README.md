@@ -4,9 +4,9 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 10 — reports can be read (TXT, Markdown, DOCX), their numeric citations mapped
-> to the reference list, and the cited papers' abstracts fetched from Semantic Scholar.
-> Verification of whole reports and the app follow. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 11 — a whole report can be checked from the command line: read (TXT, Markdown,
+> DOCX), citations mapped, abstracts fetched from Semantic Scholar and each cited sentence verified
+> by the two trained models. Final held-out evaluation and the app follow. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -108,6 +108,19 @@ Only DOIs and extracted paper titles are sent; report sentences never leave the 
 An optional key goes in `.env` as `SEMANTIC_SCHOLAR_API_KEY=...` (never commit it). Answers are
 cached for 30 days (`--refresh` to fetch again). A paper the service cannot be reached for is
 `ABSTRACT_UNAVAILABLE`, never "not found" — run the command again later.
+
+### Check a whole report (Phase 11, needs the two checkpoints; GPU optional)
+
+```bash
+python -m vericite check-report my_report.docx --output result.json
+python -m vericite check-report tests/fixtures/check/synthetic_report.md --offline \
+    --abstracts tests/fixtures/check/synthetic_abstracts.json --device cpu   # synthetic demo
+```
+
+Each (sentence, reference) pair gets a status; only pairs whose paper and abstract were found are
+verified (SUPPORTS / CONTRADICTS / NEI with up to 3 evidence sentences). `scores` are raw model
+outputs, **not calibrated** and not a probability that the claim is true. Without the checkpoints the
+command still maps and looks up, marks rows `VERIFICATION_ERROR` (`model_unavailable`) and exits with 3.
 
 ### Pipeline evaluation (Phase 6, GPU, ~3.5 min)
 

@@ -5,6 +5,7 @@
 data/raw/
 data/processed/
 data/interim/
+data/cache/
 
 # ---------- Models and training outputs ----------
 /checkpoints/

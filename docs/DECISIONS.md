@@ -639,6 +639,67 @@ Acceptance tests per phase: PHASE_07.md §6.
 
 ## D-055 — Phase 9 approved (2026-10-27, team)
 
+## D-058 — Phase 10 approved (2026-10-27, team)
+
+## D-056 — Paper lookup: one provider, documented endpoints only, success-only cache (2026-10-27, Phase 10)
+- **Provider:** Semantic Scholar Academic Graph API only (no fallback; a second source stays P-16).
+  Read from the official sources on 2026-10-27, not from memory:
+  `https://api.semanticscholar.org/graph/v1/swagger.json` and `https://www.semanticscholar.org/product/api`.
+- **Endpoints used:**
+  `GET /graph/v1/paper/DOI:<doi>?fields=…` (one paper; HTTP 404 when unknown) and
+  `GET /graph/v1/paper/search?query=<title>&limit=5&fields=…` (`{total, offset, next, data}`;
+  documented "total=0 … data is a list of 0 papers" when nothing matches).
+  `/paper/search/match` is **not** used: it returns only the single best match, so ambiguity
+  (D-054 rule 6) could not be seen.
+- **Fields:** `paperId,title,abstract,year,authors,externalIds,url` (D-054 rule 3).
+- **Key:** optional `SEMANTIC_SCHOLAR_API_KEY` (environment, then `.env`), sent only as the
+  documented `x-api-key` header; never in URLs, output, logs or the cache (tested).
+- **Rate limits (documented):** keyless requests share 1000 req/s among all unauthenticated users;
+  "the introductory rate limit for an API key is 1 RPS"; "requests may also be further throttled
+  during periods of heavy use". So: at least 1.1 s between requests; at most 4 attempts on
+  timeout/network error/429/5xx with back-off 2, 4, 8 s or `Retry-After` (capped at 30 s); other
+  HTTP errors are not retried. Timeout 20 s.
+- **Outcomes kept apart:** found / not found (DOI 404, or a successful search with no usable
+  candidate) / failed (`network_unavailable`, `rate_limited`, `service_error`,
+  `malformed_response`). Only "not found" can give `CITATION_NOT_FOUND`; failures give
+  `ABSTRACT_UNAVAILABLE` and are retried on the next run.
+- **Cache:** SQLite `<data_dir>/cache/papers.sqlite` (git-ignored), keys `doi:<lower doi>` /
+  `title:<normalised title>`, 30-day expiry, stores only successful answers that found something
+  (never failures, never not-found, never keys, headers or report text). `--refresh` bypasses it;
+  `clear-cache` deletes it. Within one run each key is asked once (duplicates share the answer).
+- **Offline:** `--offline` sends nothing (cache and `--abstracts` file only); `--abstracts` file
+  entries are marked `source: user_file`.
+- **Statuses when DOI and title disagree:** DOI found but its title clearly differs from the
+  reference → `NEEDS_REVIEW` (`title_mismatch`); DOI unknown but the title matches a paper →
+  `NEEDS_REVIEW` (`doi_not_found_title_matched`), never silently swapped.
+
+## D-057 — Title-match thresholds (2026-10-27, Phase 10; required by D-054)
+Similarity = `difflib.SequenceMatcher` ratio of the two normalised titles (NFKD, accents removed,
+lower case, only letters/digits, spaces collapsed). Measured on hand-made title pairs (TEST_LOG run 94):
+
+| Pair | Similarity |
+|---|---|
+| identical; differing only in case/punctuation/accents | 1.000 |
+| one character changed | 0.994 |
+| one word changed / two words changed | 0.924 / 0.924 |
+| subtitle added | 0.839 |
+| same topic, different paper | 0.524 |
+| unrelated | 0.164 |
+
+- **CONFIDENT ≥ 0.97** — only typo-level differences are accepted automatically, and only if it is
+  the *only* plausible candidate, its year is within ±1 of the cited year and no author
+  disagreement is found (any returned surname in the reference counts as agreement; unknown is allowed).
+- **PLAUSIBLE ≥ 0.90** (and no year conflict) — could be the cited paper; if not confident, or if
+  there are two or more, → `NEEDS_REVIEW` `ambiguous_match` with all plausible candidates listed.
+- **WEAK ≥ 0.75** — shown for review (`ambiguous_match`), never auto-picked; below 0.75 a candidate
+  is ignored, and if none remain → `CITATION_NOT_FOUND` (`title_not_found`).
+- **DOI hit check:** with a reliable cited title, the returned title must reach WEAK (0.75); without
+  one, ≥ 50% of the returned title's 4+-letter words must appear in the reference text; otherwise
+  `title_mismatch`.
+- **Consequence (deliberately conservative):** an added subtitle (0.839) or one changed word (0.924)
+  goes to review rather than being accepted. Wrong acceptance would verify a claim against the wrong
+  abstract; review only costs the user a click.
+
 ## Pending decisions (need team approval; not decided)
 - P-14 Use Streamlit for the app (new dependency)? Recommended over FastAPI + HTML page.
 - P-16 Second abstract source (e.g. PubMed) when Semantic Scholar has none? Optional.

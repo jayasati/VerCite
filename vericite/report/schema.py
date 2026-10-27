@@ -7,6 +7,9 @@ the shape stays stable: `retrieval_status` is "not_attempted" until paper lookup
   None            mapped to exactly one numbered reference; waiting for paper lookup
   "NEEDS_REVIEW"  could not be mapped safely (see `review_reason`)
   "UNCITED"       a sentence with no citation; listed, never fact-checked
+After paper lookup (Phase 10) a mapped row may also become "CITATION_NOT_FOUND",
+"ABSTRACT_UNAVAILABLE" or "NEEDS_REVIEW"; None then means "paper and abstract found, ready
+for verification".
 """
 
 from dataclasses import asdict, dataclass, field
@@ -71,11 +74,15 @@ class ReportMapping:
     rows: tuple[ClaimCitationResult, ...]
     warnings: tuple[Warning, ...] = field(default_factory=tuple)
     extraction_warnings: tuple[str, ...] = field(default_factory=tuple)
+    resolutions: tuple = field(default_factory=tuple)  # Phase 10: one Resolution per looked-up reference
 
     def counts(self) -> dict:
         mapped = sum(r.status is None for r in self.rows)
         return {"mapped_pairs": mapped, "needs_review": sum(r.status == NEEDS_REVIEW for r in self.rows),
-                "uncited_sentences": sum(r.status == UNCITED for r in self.rows), "references": len(self.references)}
+                "uncited_sentences": sum(r.status == UNCITED for r in self.rows), "references": len(self.references),
+                **({"citation_not_found": sum(r.status == "CITATION_NOT_FOUND" for r in self.rows),
+                    "abstract_unavailable": sum(r.status == "ABSTRACT_UNAVAILABLE" for r in self.rows)}
+                   if self.resolutions else {})}
 
     def to_dict(self) -> dict:
         return {**asdict(self), "counts": self.counts()}

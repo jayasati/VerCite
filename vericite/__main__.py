@@ -119,6 +119,45 @@ def extract_report(path: Path, map_citations: bool = False) -> int:
     return 0
 
 
+def lookup_report(path: Path, offline: bool = False, abstracts: Path | None = None, refresh: bool = False) -> int:
+    """Map citations, then resolve each cited reference to a paper and abstract (Phase 10).
+
+    Sends only DOIs or extracted titles to Semantic Scholar (D-054). --offline uses only the
+    cache and the --abstracts file; --refresh ignores cached answers (and overwrites them)."""
+    import json
+
+    from vericite.lookup.cache import PaperCache, cache_path
+    from vericite.lookup.resolve import Resolver, load_offline_abstracts, lookup_mapping
+    from vericite.lookup.semantic_scholar import default_client
+    from vericite.report.extract import ExtractionError, extract_upload
+    from vericite.report.mapping import map_citations
+
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        document = extract_upload(path.name, path.read_bytes())
+        offline_abstracts = load_offline_abstracts(abstracts) if abstracts else None
+    except ExtractionError as error:
+        print(f"{error.code}: {error}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as error:
+        print(f"cannot_read: {error}", file=sys.stderr)
+        return 2
+    cache = PaperCache(cache_path(load_settings().data_dir))
+    resolver = Resolver(None if offline else default_client(), cache, offline_abstracts, offline=offline, refresh=refresh)
+    mapping, _ = lookup_mapping(map_citations(document), resolver)
+    print(json.dumps(mapping.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def clear_paper_cache() -> int:
+    from vericite.lookup.cache import cache_path, clear_cache
+
+    data_dir = load_settings().data_dir
+    print(f"deleted {cache_path(data_dir)}" if clear_cache(data_dir) else "no cache file to delete")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vericite")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -127,6 +166,12 @@ def main(argv: list[str] | None = None) -> int:
     extract_parser.add_argument("file", type=Path)
     parse_parser = commands.add_parser("parse-report", help="map cited sentences to numbered references (no network, no models)")
     parse_parser.add_argument("file", type=Path)
+    lookup_parser = commands.add_parser("lookup-report", help="map citations, then find each cited paper and its abstract (Semantic Scholar; no models)")
+    lookup_parser.add_argument("file", type=Path)
+    lookup_parser.add_argument("--offline", action="store_true", help="no network: use only the cache and --abstracts")
+    lookup_parser.add_argument("--abstracts", type=Path, help="JSON {doi: {title, abstract, year}} you supply")
+    lookup_parser.add_argument("--refresh", action="store_true", help="ignore cached answers and fetch again")
+    commands.add_parser("clear-cache", help="delete the local paper cache (data/cache/papers.sqlite)")
     commands.add_parser("download", help="download SciFact and HealthVer into data/raw")
     commands.add_parser("prepare", help="validate raw data, split, build examples")
     commands.add_parser("baselines", help="run non-neural baselines + BM25 on the validation split")
@@ -149,6 +194,10 @@ def main(argv: list[str] | None = None) -> int:
         return extract_report(args.file)
     if args.command == "parse-report":
         return extract_report(args.file, map_citations=True)
+    if args.command == "lookup-report":
+        return lookup_report(args.file, args.offline, args.abstracts, args.refresh)
+    if args.command == "clear-cache":
+        return clear_paper_cache()
     if args.command == "download":
         return download()
     if args.command == "prepare":

@@ -1,61 +1,58 @@
-# Next phase prompt — Phase 10: paper lookup and abstract retrieval
+# Next phase prompt — Phase 11: report-check engine and export
 
-*Run only after the team approves Phase 9. P-15 is answered (D-054). Not executed automatically.*
+*Run only after the team approves Phase 10. Not executed automatically.*
 
-Read `CLAUDE.md`, `docs/PRODUCT_SPEC.md` (§5–§9), `docs/REPORT_FORMAT_SUPPORT.md`,
-`docs/DECISIONS.md` (D-040–D-054), `docs/ARCHITECTURE.md`, `docs/PROJECT_STATE.md` / `.json`,
-`docs/PHASE_REPORTS/PHASE_07.md` (§5, live API findings) and `PHASE_09.md`. Inspect `git status`.
-Do not rely on chat history.
+Read `CLAUDE.md`, `docs/PRODUCT_SPEC.md` (§5–§7, §9–§10), `docs/DECISIONS.md` (D-040–D-057),
+`docs/ARCHITECTURE.md`, `docs/PROJECT_STATE.md` / `.json`, `docs/PHASE_REPORTS/PHASE_06.md`
+(pipeline contract) and `PHASE_10.md`. Inspect `git status`. Do not rely on chat history.
 
 PRE-FLIGHT GATE
-- Phase 9 APPROVED in the project state and D-054 recorded. Otherwise stop.
-- No uncommitted user changes your work could overwrite.
-- `python -m vericite parse-report tests/fixtures/reports/sample_report.docx` still gives 7 mapped pairs.
+- Phase 10 APPROVED in the project state. Otherwise stop.
+- No uncommitted team changes your work could overwrite.
+- `python -B -m pytest` passes (252 passed, 1 skipped at the end of Phase 10).
+- Both checkpoint folders exist (`checkpoints/finetuned/phase4_rationale_selector_seed42`,
+  `phase5_label_predictor_seed42`); if not, stop and say so — do not retrain.
 
 GOAL
-For every mapped claim–reference row, identify the cited paper and obtain its abstract — or a
-clear status saying why not. No model inference, no UI.
+One call turns an uploaded report into a complete `ReportCheck` (PRODUCT_SPEC §7): extraction
+(Phase 8) → mapping (Phase 9) → lookup (Phase 10) → verification with the existing
+`VeriCitePipeline` (D-046) → JSON and CSV export. No UI.
 
 TASKS
-1. A small Semantic Scholar client over the standard library (`urllib`): `GET
-   /graph/v1/paper/DOI:<doi>?fields=title,abstract,year,externalIds,url`; timeouts; retry with
-   exponential backoff on HTTP 429/5xx (honour `Retry-After`); throttle to well above 1 s per
-   request; optional `SEMANTIC_SCHOLAR_API_KEY` from the environment or `.env` sent as
-   `x-api-key` — never logged, printed or committed. Only DOIs and, per D-054, the reliably
-   extracted title are sent; report text, claims and other references never leave the laptop.
-2. SQLite cache at `<data_dir>/cache/papers.sqlite` (git-ignored): paper metadata and abstracts
-   keyed by normalised DOI/query, with retrieval time; each paper fetched at most once.
-   `python -m vericite clear-cache`. No report text in the cache.
-3. Offline option: an abstracts JSON file keyed by DOI (`--abstracts`) for demos without network.
-4. Statuses (PRODUCT_SPEC §5–§6): `CITATION_NOT_FOUND` **only** after an HTTP 404 "not found";
-   network errors / timeouts / exhausted 429 → `ABSTRACT_UNAVAILABLE` with reason
-   `network_unavailable` / `rate_limited` — never "not found"; paper without abstract →
-   `ABSTRACT_UNAVAILABLE` (`no_abstract_published`); title clearly different from the cited
-   title → `NEEDS_REVIEW` (`title_mismatch`).
-   **Title lookup (D-054, all 12 rules):** only when there is no DOI and Phase 9 set a reliable
-   `title`; request title, DOI, year, authors, abstract, URL; validate candidates locally against
-   the reference (title similarity; year and author names when present); one confident match →
-   resolved; several plausible → `NEEDS_REVIEW` (`ambiguous_match`, candidates listed); only weak
-   → `NEEDS_REVIEW` (`ambiguous_match`); successful search with no candidate →
-   `CITATION_NOT_FOUND`; no DOI and no reliable title → `NEEDS_REVIEW` (`no_identifier`).
-   Define and justify the similarity thresholds with test cases; record them as a decision. Fill `paper`, `retrieval_status` and
-   `abstract_provenance` on each row; split abstracts with `vericite.text.split_sentences`.
-5. Duplicate DOIs and papers cited by many sentences: one lookup, shared result.
-6. `python -m vericite lookup-report <file> [--abstracts f] [--offline]` printing the rows with
-   lookup results as JSON.
-7. Tests with a fake HTTP layer only (no network in tests): 200, 404, 429→200, 429 exhausted,
-   timeout, missing abstract, title mismatch, duplicate DOIs, cache hit, offline file; title
-   search: one confident match, several plausible, only weak, none, no reliable title; a test
-   that only successful "not found" answers lead to `CITATION_NOT_FOUND`; a test that the
-   request contains only the DOI or the title (no report/claim text); the API key never appears
-   in output or logs.
-8. One documented live manual check with a known-good DOI (record the real response status only).
-9. Do NOT call the models (Phase 11), build any UI (Phase 13), or open `annotation/` labels, the
-   SciFact dev split or HealthVer test.
+1. `vericite/report/check.py`: `check_report(filename, data: bytes, pipeline, resolver, ...) -> ReportCheck`.
+   Reuse `extract_upload`, `map_citations`, `lookup_mapping`; never re-implement them.
+   Abstract sentences come from `mapping.resolutions` (by `reference_number`), never from re-splitting.
+2. Verification: for every row with `status is None` after lookup, call
+   `pipeline.verify(row.claim_text_for_model, abstract_sentences)` and copy `verdict`,
+   `verdict_reason`, `evidence`, `scores` from `VerificationResult.to_dict()` unchanged; status
+   `VERIFIED`. Identical (claim text, paper) pairs are verified once and shared. Rows with any
+   other status keep `verdict = null`; the model never sees them.
+3. Failures: checkpoints missing or `PipelineLoadError` → mapping and lookup still returned, every
+   would-be-verified row `VERIFICATION_ERROR` (`model_unavailable`); an exception on one pair → that
+   row `VERIFICATION_ERROR` (`unexpected_error`), the rest continue.
+4. Report-level fields: `checked_at`, `vericite_version` (+ git commit if available, no failure if
+   not), `models` (checkpoint folder names, SHA-256 of the weight files — reuse the Phase 6
+   fingerprint code — threshold 0.15, max length), `warnings`, `counts` per status and per verdict.
+   File name only, never a path; never the full report text in the output beyond the row sentences.
+5. Export: `to_json()` (the §7 shape) and `to_csv()` (one line per row; evidence joined; scores as
+   columns; UTF-8 with BOM so Excel opens Greek letters correctly — justify or drop the BOM in a decision).
+6. CLI: `python -m vericite check-report <file> [--offline] [--abstracts f] [--refresh]
+   [--device cpu|cuda] [--json out.json] [--csv out.csv]` (stdout JSON when no output file).
+   Default device: cuda if available, else cpu. Show a one-line progress count on stderr.
+7. Tests with a **fake pipeline** (no model weights in tests) and the Phase 10 fake transport:
+   VERIFIED rows carry exactly the fake's output; NEI with `no_evidence_selected` stays a verdict;
+   non-null statuses never reach the pipeline; duplicate pairs verified once; model unavailable;
+   one pair raising; counts; JSON round trip; CSV columns and escaping (commas, quotes, newlines,
+   Greek letters); no file path or API key in any output.
+8. One real end-to-end run on `tests/fixtures/reports/sample_report.docx` with `--offline` and a
+   synthetic `--abstracts` file (CPU and GPU if available): record the real verdicts and timings in
+   TEST_LOG, labelled synthetic. Report **no accuracy** for reports — none is measured (D-017).
+9. Do NOT build any UI (Phase 13), train or tune anything, change the threshold, or open
+   `annotation/` labels, the SciFact dev split or HealthVer test (Phase 12).
 
 CLOSEOUT
-`docs/PHASE_REPORTS/PHASE_10.md` (what was built, real outputs, live check, limitations, manual
-steps, 5 viva Q&A); update TEST_LOG, PROJECT_STATE (.md/.json → COMPLETED_WAITING_FOR_APPROVAL),
-DECISIONS, ARCHITECTURE, README, `.gitignore` (cache), `.env.example` (empty
-`SEMANTIC_SCHOLAR_API_KEY=`); write but do not run NEXT_PHASE_PROMPT.md for Phase 11. Suggest a
-commit message; do not commit. Stop.
+`docs/PHASE_REPORTS/PHASE_11.md` (what was built, real outputs, limitations, manual steps, 5 viva
+Q&A); update TEST_LOG, PROJECT_STATE (.md/.json → COMPLETED_WAITING_FOR_APPROVAL), DECISIONS,
+ARCHITECTURE, README, PRODUCT_SPEC (if the contract changed), CLAUDE.md; write but do not run
+NEXT_PHASE_PROMPT.md for Phase 12 (final held-out evaluation). Suggest a commit message; do not
+commit. Stop.

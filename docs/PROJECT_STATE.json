@@ -1,7 +1,7 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 9,
-  "phase_name": "Citation and reference mapping",
+  "current_phase": 10,
+  "phase_name": "Paper lookup and abstract retrieval",
   "phase_status": "APPROVED",
   "approved_scope": "Standalone local upload-and-check app (D-040): TXT/MD/DOCX (PDF excluded, D-049), numeric citations, Semantic Scholar abstract lookup by DOI, two-stage DeBERTa pipeline (D-046), JSON/CSV export; final held-out evaluation in Phase 12 (D-050). Spec: docs/PRODUCT_SPEC.md.",
   "compute_mode": "A_laptop_only",
@@ -35,7 +35,8 @@
     6,
     7,
     8,
-    9
+    9,
+    10
   ],
   "approved_phases": [
     0,
@@ -47,26 +48,30 @@
     6,
     7,
     8,
-    9
+    9,
+    10
   ],
   "changed_files": [
+    ".env.example",
+    ".gitignore",
     "CLAUDE.md",
     "README.md",
     "docs/ARCHITECTURE.md",
     "docs/DECISIONS.md",
     "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_09.md",
+    "docs/PHASE_REPORTS/PHASE_10.md",
     "docs/PRODUCT_SPEC.md",
     "docs/PROJECT_STATE.json",
     "docs/PROJECT_STATE.md",
-    "docs/REPORT_FORMAT_SUPPORT.md",
     "docs/TEST_LOG.md",
-    "tests/fixtures/citations/*",
-    "tests/test_citation_mapping.py",
+    "tests/test_config.py",
+    "tests/test_lookup.py",
     "vericite/__main__.py",
-    "vericite/report/citations.py",
-    "vericite/report/mapping.py",
-    "vericite/report/references.py",
+    "vericite/lookup/__init__.py",
+    "vericite/lookup/cache.py",
+    "vericite/lookup/matching.py",
+    "vericite/lookup/resolve.py",
+    "vericite/lookup/semantic_scholar.py",
     "vericite/report/schema.py"
   ],
   "environment": {
@@ -259,6 +264,30 @@
       "phase": 9,
       "command": "python -B -m pytest (CPU)",
       "result": "201 passed"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 10,
+      "command": "pytest tests/test_lookup.py",
+      "result": "51 passed, 1 skipped (live)"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 10,
+      "command": "8 mutations of lookup code",
+      "result": "all caught"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 10,
+      "command": "live DOI check 10.18653/v1/N18-3011",
+      "result": "HTTP 200 attempt 1, abstract 697 chars"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 10,
+      "command": "python -B -m pytest (CPU)",
+      "result": "252 passed, 1 skipped"
     }
   ],
   "actual_results": {
@@ -562,20 +591,23 @@
     "D-052",
     "D-053",
     "D-054",
-    "D-055"
+    "D-055",
+    "D-056",
+    "D-057",
+    "D-058"
   ],
   "pending_decisions": [
     "P-14 Streamlit for the app (recommended)",
     "P-16 second abstract source (optional)",
     "P-17 manual candidate choice in the app (optional)"
   ],
-  "git_commit_if_any": "a2ff038 (Phase 7) and earlier; Phase 8 and Phase 9 not committed",
+  "git_commit_if_any": "0436100 (Phases 8-9 + approvals); a2ff038 (Phase 7) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": 10,
+  "next_allowed_phase": 11,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
@@ -623,5 +655,14 @@
     "D1: FIXED in Phase 8",
     "R1: back up the two checkpoint folders"
   ],
-  "pipeline_contract": "vericite.pipeline.VeriCitePipeline.load(selector_dir, label_dir, device).verify(claim, sentences) (D-046)"
+  "pipeline_contract": "vericite.pipeline.VeriCitePipeline.load(selector_dir, label_dir, device).verify(claim, sentences) (D-046)",
+  "paper_lookup": {
+    "provider": "Semantic Scholar Graph API (D-056)",
+    "thresholds": "D-057: confident 0.97, plausible 0.90, weak 0.75",
+    "cache": "<data_dir>/cache/papers.sqlite (git-ignored, successes only, 30 days)",
+    "commands": [
+      "python -m vericite lookup-report <file> [--offline] [--abstracts f] [--refresh]",
+      "python -m vericite clear-cache"
+    ]
+  }
 }

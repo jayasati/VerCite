@@ -308,3 +308,19 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 90 | mutation: ignore markers glued to a full stop | caught (2 failed); restored, `__pycache__` cleared, `python -B` |
 | 91 | `python -m vericite parse-report tests/fixtures/reports/sample_report.txt` | 7 mapped, 1 uncited, 0 review, no warnings; worked example in PHASE_09.md |
 | 92 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest` | **201 passed** in 28.7–34.6s (was 11.9s: `--durations` shows the new tests take ≤ 0.4s; the time is PyTorch import/startup and machine load, not Phase 9 code) |
+
+## 2026-10-27 — Phase 10 (paper lookup and abstract retrieval)
+
+| # | Command | Result |
+|---|---|---|
+| 93 | read `api.semanticscholar.org/graph/v1/swagger.json` and `semanticscholar.org/product/api` (Python script over the JSON) | endpoints, fields, 404 and `total=0` behaviour, `x-api-key` header and rate-limit wording confirmed (D-056); first parse crashed (`AttributeError: 'list' object has no attribute 'get'`, non-operation keys under a path) → iterate only dict operations |
+| 94 | `title_similarity` on hand-made title pairs | identical / case-punctuation-accents 1.000; 1 char 0.994; 1 word 0.924; 2 words 0.924; subtitle 0.839; same topic other paper 0.524; unrelated 0.164 → thresholds D-057 |
+| 95 | `python -B -m pytest tests/test_lookup.py tests/test_config.py` (first run) | 6 failed, 49 passed. 2 real bugs: `with sqlite3.connect()` commits but does **not close** the connection → Windows `PermissionError [WinError 32]` when `clear-cache` deletes the file (fixed: `closing()`). 4 test bugs: the fake clock never advanced during sleeps, so throttle waits were mixed into back-off assertions (fixed: `FakeClock`) |
+| 96 | `python -B -m pytest tests/test_lookup.py` | 50 passed, 1 skipped (live test) |
+| 97 | 8 mutations, one at a time, then restored (`-B`, `__pycache__` cleared): 404/429 treated alike; cache read despite `--refresh`; blank abstract accepted; first plausible auto-picked when several; DOI title check removed; cache expiry removed; Phase 9 review rows overwritten; empty title search cached | all 8 caught (1 failed each) |
+| 98 | added per-run memo + `test_duplicate_doi_in_two_references_is_fetched_once_even_without_cache`; stopped caching empty searches (cache docstring promised "never not-found") | 51 passed, 1 skipped |
+| 99 | `python -m vericite parse-report tests/fixtures/reports/sample_report.docx` (pre-flight) | 7 mapped pairs, as in Phase 9 |
+| 100 | live manual check (one request, team key from `.env`, not printed): `get_by_doi("10.18653/v1/N18-3011")` (DOI from the Semantic Scholar docs) | HTTP 200 on attempt 1: paperId `649def34f8be52c8b66281af98ae884c09aef38b`, "Construction of the Literature Graph in Semantic Scholar", 2018, abstract 697 characters; URL sent contained only the DOI and the field list |
+| 101 | `python -m vericite lookup-report <scratch>/report.md --offline --abstracts <scratch>/abstracts.json` (synthetic report = `tests/test_lookup.py` REPORT; abstract file with one synthetic abstract) | exit 0; ref 1 resolved from `user_file` (2 sentences); refs 2, 4 `ABSTRACT_UNAVAILABLE`/`offline`; ref 3 `NEEDS_REVIEW`/`no_identifier`; 1 `UNCITED`; counts `abstract_unavailable: 2` |
+| 102 | `python -m vericite lookup-report tests/fixtures/reports/sample_report.docx --offline` (empty cache) | 5 × `ABSTRACT_UNAVAILABLE`/`offline`, 2 × `NEEDS_REVIEW`/`no_identifier`; cache file created empty, then `clear-cache` → deleted |
+| 103 | `python -B -m pytest` | **252 passed, 1 skipped** in 29.4s (skipped = live test, needs `VERICITE_LIVE_TESTS=1`) |

@@ -69,7 +69,8 @@ Numeric brackets with a numbered reference list:
 | `VERIFICATION_ERROR` | the model could not run (model unavailable, unexpected error) | no |
 
 Rule: `CITATION_NOT_FOUND` is only used after a **successful** lookup that returned "not
-found" (HTTP 404). A network failure, a timeout or rate limiting (HTTP 429) never becomes
+found" (HTTP 404 for the DOI, or a title search that ran and found no similar paper — D-054,
+D-057). A network failure, a timeout or rate limiting (HTTP 429) never becomes
 `CITATION_NOT_FOUND` (it would wrongly accuse a real citation of being fabricated).
 
 Mapping to the D-028 labelling guide: `NO_ABSTRACT` ≙ `ABSTRACT_UNAVAILABLE`;
@@ -156,6 +157,10 @@ called with the standard library (`urllib`). Observed in Phase 7 (TEST_LOG run 7
   `ABSTRACT_UNAVAILABLE` are real, common outcomes, not corner cases;
 - one DOI lookup (a DOI written from memory) returned 404 — inconclusive (wrong DOI or not
   indexed), which is exactly why `CITATION_NOT_FOUND` never claims fabrication.
+**Built in Phase 10 (D-056, D-057):** DOI lookup first; title search (`/paper/search`, top 5,
+title only) when there is no DOI and a reliable title; fields
+`paperId,title,abstract,year,authors,externalIds,url`; ≥1.1 s between requests, up to 4 attempts with
+back-off; title candidates checked locally (similarity, year ±1, author surnames).
 An offline abstracts file (`--abstracts`, JSON keyed by DOI) and the local cache let a demo
 run without the network. A second source (e.g. PubMed for biomedical papers) is **P-16**.
 
@@ -170,7 +175,8 @@ run without the network. A second source (e.g. PubMed for biomedical papers) is 
   the laptop** (the D-018 `--search` stretch, which would send them, stays out of the MVP).
 - **Cache:** one SQLite file `<data_dir>/cache/papers.sqlite` (`VERICITE_DATA_DIR`,
   default `data/`), git-ignored, holding only paper metadata and abstracts keyed by DOI or
-  lookup query, with retrieval time. **No report text, no claims, no results.** Cleared with
+  lookup query, with retrieval time; only answers that found something (failures and "not found"
+  are retried next time), expiring after 30 days. **No report text, no claims, no results, no API key.** Cleared with
   `python -m vericite clear-cache` or the app's "Clear cache" button.
 - **No telemetry:** Streamlit's usage statistics are switched off in the repository's
   `.streamlit/config.toml` (`browser.gatherUsageStats = false`) if P-14 is approved.

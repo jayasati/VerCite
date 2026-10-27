@@ -4,8 +4,9 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 9 — reports can be read (TXT, Markdown, DOCX) and their numeric citations
-> mapped to the reference list. Paper lookup, verification and the app follow. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 10 — reports can be read (TXT, Markdown, DOCX), their numeric citations mapped
+> to the reference list, and the cited papers' abstracts fetched from Semantic Scholar.
+> Verification of whole reports and the app follow. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -93,6 +94,20 @@ Supported: `.txt`, `.md`, `.docx`. PDF is not supported (D-049). Details: `docs/
 ```bash
 python -m vericite parse-report tests/fixtures/reports/sample_report.docx   # cited sentence -> reference pairs
 ```
+
+### Find the cited papers (Phase 10, network, no GPU)
+
+```bash
+python -m vericite lookup-report my_report.docx              # DOI lookup, then title search (Semantic Scholar)
+python -m vericite lookup-report my_report.docx --offline    # no network: cache and --abstracts file only
+python -m vericite lookup-report my_report.docx --abstracts abstracts.json   # {"<doi>": {"title", "abstract", "year"}}
+python -m vericite clear-cache                               # delete data/cache/papers.sqlite
+```
+
+Only DOIs and extracted paper titles are sent; report sentences never leave the laptop.
+An optional key goes in `.env` as `SEMANTIC_SCHOLAR_API_KEY=...` (never commit it). Answers are
+cached for 30 days (`--refresh` to fetch again). A paper the service cannot be reached for is
+`ABSTRACT_UNAVAILABLE`, never "not found" — run the command again later.
 
 ### Pipeline evaluation (Phase 6, GPU, ~3.5 min)
 

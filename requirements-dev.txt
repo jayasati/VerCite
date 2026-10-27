@@ -1,10 +1,13 @@
 # VeriCite development dependencies (Phase 1).
 #
-# The vericite package itself uses only the Python standard library so far.
-# Heavy ML packages (torch, transformers) are added in a later phase, with a
-# written reason, when the training code needs them.
+# Tools for developing and reporting; runtime dependencies (scikit-learn, torch,
+# transformers, sentencepiece) are in requirements.txt with their reasons.
 
 # Test runner. The standard library's unittest would work, but pytest gives plain
 # `assert` statements, readable failure messages and the tmp_path / monkeypatch
 # fixtures the config tests rely on.
 pytest>=8.0,<9
+
+# Report figures only (Phase 4 onward): PNG/SVG plots for the report and slides, e.g.
+# scripts/plot_threshold_sweep.py. The vericite package never imports it.
+matplotlib==3.11.2

@@ -308,6 +308,74 @@ an entry; add a new one that supersedes it.
 
 ## D-023 — Phase 3 approved (2026-10-27, team)
 
+## D-024 — Rationale selector head is ONE logit with binary cross-entropy (2026-10-27, team Phase 4 prompt)
+- **Context:** D-022 said "newly initialised 2-class output layer"; the team's Phase 4
+  model contract says "one binary classification output" and "binary cross-entropy".
+- **Chosen:** One output (a logit); probability = sigmoid(logit); loss =
+  `BCEWithLogitsLoss` with `pos_weight` = #negative / #positive in
+  `train_rationale.jsonl` (≈ 7.18). Refines, does not reverse, D-022: the head is still
+  new and randomly initialised, the body (and the pooler layer) keep the checkpoint
+  weights. A test checks that only `classifier.weight` and `classifier.bias` are new.
+- **Also fixed in Phase 4:** shared max length 256 (truncates 2/6,733 train and 0/1,693
+  validation rationale inputs; 0 label inputs); fp32 weights and maths; embeddings
+  frozen (Phase 0 Option A plan). Hyper-parameters in `configs/rationale_selector.json`.
+
+## D-025 — Laptop gate first (2026-10-27, team; resolves P-9)
+- **Context:** Mid-Phase 4 the team asked about free online GPUs (Kaggle, Colab).
+- **Chosen:** Run the D-003 gate on the laptop first. If it passes, train on the laptop
+  (compute mode A unchanged). If it fails, stop per D-022; a free cloud T4 is then the
+  obvious alternative, needing its own decision.
+
+## D-026 — Compute gate result: PASS with gradient checkpointing (2026-10-27, Phase 4)
+- **Measured** (`python -m vericite gate`, fp32, frozen embeddings, batch 8 × 2, max length 256,
+  peak memory measured on the 48 longest training inputs and 30 random steps):
+  - without gradient checkpointing: peak reserved **4,374 MiB** (> 4,095 MiB card; Windows
+    spilled into shared system memory), 0.907 s/step, projected 21.2 min → **fails** D-003 memory;
+  - with gradient checkpointing: peak reserved **2,532 MiB**, 0.632 s/step, projected
+    **13.9 min** for 3 epochs → **passes** D-003 (< 3,686 MiB, ≤ 180 min).
+- **Chosen:** train with gradient checkpointing on. It recomputes activations during the
+  backward pass instead of storing them; it does not change the model, the maths or the
+  experiment, so D-022's stop-and-escalate rule (for changes of checkpoint, architecture or
+  design) did not apply. It was part of the approved Option A recipe (PHASE_00 §7).
+  Mixed precision was **not** used, so no stability test was needed.
+- **Usable GPU memory** on this laptop is ~3.2 GB (`mem_get_info` free 3,299 MiB), not 4 GB.
+
+## D-027 — matplotlib as a dev-only dependency for report figures (2026-10-27, team request "make the plot")
+- `matplotlib==3.11.2` in `requirements-dev.txt`; used only by `scripts/` figure scripts,
+  never by the `vericite` package. PNG/SVG work in Word, PowerPoint and Google Slides.
+  Figures go to `reports/generated/figures/` (git-ignored, regenerable).
+
+## D-028 — Real-report evaluation set built by the team (2026-10-27, team: "yes add P-11 to the plan")
+- **Why:** SciFact measures the core skill, but nothing yet measures VeriCite on real
+  AI-generated reports (the use case of D-017). Without it, the project's usefulness on
+  real reports is untested.
+- **Chosen:** The team generates 3+ biomedical reports with ChatGPT using one fixed prompt,
+  splits them into ~50+ (cited sentence, reference) items, and two members label every
+  item **independently** against the cited abstract; a third adjudicates disagreements.
+  Procedure, labels and file formats: `annotation/GUIDE.md`.
+- **Labels:** SUPPORTS, CONTRADICTS, NEI (incl. partial support), CITATION_NOT_FOUND,
+  WRONG_PAPER, NO_ABSTRACT. The last three match D-017 report outcomes; WRONG_PAPER is
+  new (DOI resolves to a different paper than the one cited).
+- **Rules:** labels are frozen by a Git commit **before** VeriCite is run on them;
+  labellers never see VeriCite output; the set is never used for training or tuning;
+  VeriCite runs on it once, in Phase 7, with all settings frozen.
+- **Phase 7 reports:** inter-labeller agreement (raw %, Cohen's kappa); VeriCite vs
+  adjudicated labels; citation-lookup outcomes; limitations (small sample, 3 topics,
+  one generator, abstracts only).
+- **Consequences:** Phase 6's `verify-report` must also detect WRONG_PAPER (DOI resolves
+  but title differs) — a small addition to D-017. Team effort ≈ 1 + 0.5 + 2×2 + 1 hours.
+
+## D-029 — Phase 4 approved (2026-10-27, team)
+
 ## Pending decisions (need team approval; not decided)
+- P-10 Revisit D-015 before training the label predictor (Phase 5). Observed: the trained
+  selector returns 1/2/3 sentences for 44/34/40 validation abstracts (63 % with 2–3),
+  while gold evidence sets are 1 sentence 93 % of the time. So at use time the label
+  predictor will see longer evidence than in its training data. Options: (a) keep the
+  training data as is and measure the effect in Phase 5 (pipeline vs gold-evidence
+  scores); (b) also train on selector-chosen evidence (would need the selector run on
+  training claims, whose scores are over-confident because it trained on them);
+  (c) train on gold evidence but evaluate both ways. Recommended: (a)/(c) — measure first.
+
 - P-5 Demonstration interface: the command-line tools are settled (D-017); still open
   is whether to also add a minimal local web page. Decide before Phase 6.

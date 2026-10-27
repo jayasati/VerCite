@@ -15,9 +15,8 @@ import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
+from vericite.evaluation.rationale_threshold import select_sentences  # noqa: F401 (re-exported)
 from vericite.retrieval.bm25 import tokenize
-
-MAX_EVIDENCE_SENTENCES = 3
 
 
 def majority_label(labels: list[str]) -> str:
@@ -29,12 +28,6 @@ def word_overlap(claim: str, sentence: str) -> float:
     """Jaccard overlap of the two word sets (0 = nothing shared, 1 = identical)."""
     a, b = set(tokenize(claim)), set(tokenize(sentence))
     return len(a & b) / len(a | b) if a | b else 0.0
-
-
-def select_sentences(scored: list[tuple[int, float]], threshold: float) -> list[int]:
-    """Keep sentences scoring >= threshold, best first, at most three."""
-    kept = sorted((item for item in scored if item[1] >= threshold), key=lambda item: (-item[1], item[0]))
-    return [index for index, _ in kept[:MAX_EVIDENCE_SENTENCES]]
 
 
 class TfidfRationaleSelector:

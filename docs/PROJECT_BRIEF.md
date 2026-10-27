@@ -26,7 +26,8 @@ check the decision.
    unchanged as the NLI-transfer baseline (D-021).
 4. Open-retrieval setting: BM25 over the SciFact corpus to find candidate abstracts.
 5. Evaluation: official SciFact **dev** split as the held-out set (once, at the end),
-   HealthVer cross-domain, simple baselines for comparison.
+   HealthVer cross-domain, simple baselines for comparison, and a team-labelled set of
+   real ChatGPT reports (D-028).
 6. Demonstration (Phase 6, D-017):
    - `predict`: check one (claim, abstract) pair;
    - `verify-report`: check every cited sentence of a generated report (e.g. from

@@ -6,3 +6,17 @@
 # Only vericite/baselines.py and vericite/baseline_experiment.py import it; the
 # metrics and data code stay standard-library only.
 scikit-learn==1.9.1
+
+# --- Neural models (Phase 4, D-021, D-022) ---
+# torch: the deep-learning library that runs DeBERTa on the GPU. Install the CUDA
+#   build, which is not on the default index:
+#   python -m pip install "torch==2.14.1" --index-url https://download.pytorch.org/whl/cu130
+#   (cu130 matches this laptop's driver, CUDA 13.1. On another machine pick the matching
+#   CUDA build from pytorch.org; on a CPU-only machine the plain `torch` wheel works for tests.)
+torch==2.14.1
+# transformers: loads the pinned DeBERTa-v3 checkpoint and its tokenizer; brings
+#   huggingface_hub (pinned-revision download), tokenizers and safetensors.
+transformers==5.21.0
+# sentencepiece: the DeBERTa-v3 tokenizer is a SentencePiece model (spm.model); required
+#   by the model card and D-022.
+sentencepiece==0.2.2

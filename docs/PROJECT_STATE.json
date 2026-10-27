@@ -1,7 +1,7 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 3,
-  "phase_name": "Evaluation code, baselines and BM25",
+  "current_phase": 4,
+  "phase_name": "Compute gate and rationale selector",
   "phase_status": "APPROVED",
   "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI and verify-report command for generated reports (D-017). No research-assistant integration.",
   "compute_mode": "A_laptop_only",
@@ -16,45 +16,50 @@
     "4": "compute gate, then rationale selector",
     "5": "label predictor + pipeline",
     "6": "demo: predict CLI + verify-report (D-017); stretch goal: verify-report --search for uncited sentences (D-018)",
-    "7": "final evaluation"
+    "7": "final evaluation: SciFact dev (once), HealthVer, real-report set (D-028)"
   },
   "completed_phases": [
     0,
     1,
     2,
-    3
+    3,
+    4
   ],
   "approved_phases": [
     0,
     1,
     2,
-    3
+    3,
+    4
   ],
   "changed_files": [
-    "vericite/evaluation/__init__.py",
-    "vericite/evaluation/scifact_metrics.py",
-    "vericite/evaluation/classification.py",
-    "vericite/retrieval/__init__.py",
-    "vericite/retrieval/bm25.py",
+    "vericite/models/__init__.py",
+    "vericite/models/pretrained.py",
+    "vericite/models/rationale.py",
+    "vericite/train_rationale.py",
+    "vericite/evaluation/rationale_threshold.py",
+    "vericite/__main__.py",
     "vericite/baselines.py",
     "vericite/baseline_experiment.py",
-    "vericite/__main__.py",
-    "scripts/compare_reference_metrics.py",
+    "configs/rationale_selector.json",
+    "scripts/plot_threshold_sweep.py",
+    "tests/test_rationale_model.py",
     "requirements.txt",
-    "tests/test_scifact_metrics.py",
-    "tests/test_bm25.py",
-    "tests/test_baselines.py",
-    "tests/fixtures/eval_toy/*",
+    "requirements-dev.txt",
     "README.md",
     "CLAUDE.md",
-    "docs/EVALUATION.md",
     "docs/ARCHITECTURE.md",
     "docs/DECISIONS.md",
     "docs/TEST_LOG.md",
     "docs/PROJECT_STATE.md",
     "docs/PROJECT_STATE.json",
     "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_03.md"
+    "docs/PHASE_REPORTS/PHASE_04.md",
+    "annotation/GUIDE.md",
+    "annotation/README.md",
+    "annotation/templates/*",
+    "annotation/reports/generation_log.csv",
+    "docs/PROJECT_BRIEF.md"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -63,8 +68,13 @@
     "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, driver 592.82",
     "python_for_vericite": "3.11.9",
     "pytest": "8.4.2",
-    "cuda_torch_installed": false,
-    "scikit_learn": "1.9.1"
+    "cuda_torch_installed": true,
+    "scikit_learn": "1.9.1",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.21.0",
+    "sentencepiece": "0.2.2",
+    "matplotlib_dev": "3.11.2",
+    "gpu_usable_mib": 3299
   },
   "test_command": "python -m pytest",
   "health_check_command": "python -m vericite info",
@@ -121,6 +131,36 @@
       "phase": 3,
       "command": "python -B -m pytest",
       "result": "66 passed in 1.90s"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 4,
+      "command": "python -m vericite gate (x2)",
+      "result": "fail 4374 MiB without gradient checkpointing; pass 2532 MiB / 13.9 min with it"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 4,
+      "command": "python -m vericite smoke-rationale",
+      "result": "losses finite 1.51->0.98; reload diff 0.0; checkpoint deleted"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 4,
+      "command": "python -m vericite train-rationale",
+      "result": "exit 0, 15.0 min, best epoch 1, validation F1 0.6175"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 4,
+      "command": "reload checkpoint and rescore validation twice",
+      "result": "diff 0.0; F1 0.6175 reproduced"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 4,
+      "command": "python -B -m pytest (CPU)",
+      "result": "77 passed in 10.77s"
     }
   ],
   "actual_results": {
@@ -237,6 +277,31 @@
         "k=20": 0.961
       },
       "zero_shot_nli": "not run; checkpoint decided (D-021), runs in Phase 4"
+    },
+    "phase4_rationale_selector_validation": {
+      "note": "OUR validation split (163 claims, 1,693 sentences). Threshold and epoch chosen on it (optimistic). Not held-out.",
+      "experiment_dir": "reports/generated/experiments/phase4_rationale_selector_seed42",
+      "checkpoint_dir": "checkpoints/finetuned/phase4_rationale_selector_seed42",
+      "checkpoint_bytes": 746058284,
+      "best_epoch": 1,
+      "threshold": 0.15,
+      "precision": 0.5776,
+      "recall": 0.6634,
+      "f1": 0.6175,
+      "per_epoch_f1": {
+        "1": 0.6175,
+        "2": 0.6085,
+        "3": 0.5943
+      },
+      "training_minutes": 15.0,
+      "seed": 42,
+      "tfidf_baseline_f1_same_split": 0.36,
+      "selected_sentences_per_abstract": {
+        "1": 44,
+        "2": 34,
+        "3": 40
+      },
+      "figure": "reports/generated/figures/threshold_sweep.png"
     }
   },
   "blockers": [],
@@ -266,18 +331,26 @@
     "D-020",
     "D-021",
     "D-022",
-    "D-023"
+    "D-023",
+    "D-024",
+    "D-025",
+    "D-026",
+    "D-027",
+    "D-028",
+    "D-029"
   ],
   "pending_decisions": [
-    "P-5 demo web page (not blocking until Phase 6)"
+    "P-5 demo web page (not blocking until Phase 6)",
+    "P-10 revisit D-015 NEI evidence length before Phase 5 training (selector returns longer evidence than gold); recommended: measure first",
+    "Optional: one more selector run (e.g. 2 epochs, schedule completed) \u2014 only by team decision"
   ],
-  "git_commit_if_any": "Phase 3 committed after this update; f049c0c (plan); b543c0b (Phase 2); 4ef1eb8 (Phase 1); 4e18efe (Phase 0)",
+  "git_commit_if_any": "Phase 4 committed after this update; 1710a21 (Phase 3) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": 4,
+  "next_allowed_phase": 5,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
@@ -300,6 +373,24 @@
       "NLI-transfer baseline (no SciFact training)",
       "initial weights of both fine-tuned models"
     ],
-    "downloaded": false
-  }
+    "downloaded": true,
+    "local_dir": "checkpoints/pretrained/DeBERTa-v3-base-mnli-fever-anli@6f5cf0a (read-only)"
+  },
+  "compute_gate_result": {
+    "without_gradient_checkpointing": {
+      "peak_mib": 4374,
+      "projected_min": 21.2,
+      "pass": false
+    },
+    "with_gradient_checkpointing": {
+      "peak_mib": 2532,
+      "projected_min": 13.9,
+      "pass": true
+    }
+  },
+  "team_tasks": [
+    "Build the real-report evaluation set per annotation/GUIDE.md and commit it before Phase 7 (D-028)",
+    "Run README setup in PowerShell",
+    "Set up a private Git remote / back up checkpoints"
+  ]
 }

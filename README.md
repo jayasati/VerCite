@@ -4,8 +4,8 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 3 — evaluation code and non-neural baselines. No neural model is
-> trained yet. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 4 — rationale selector (first neural model). The label predictor
+> is not built yet. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -60,6 +60,19 @@ python -m vericite prepare    # validate, split train/validation, build training
 
 Details, file formats and the rules about the held-out split: `docs/DATA.md`.
 Sources, licences and checksums: `docs/DATA_MANIFEST.md`.
+
+### Rationale selector (Phase 4, needs an NVIDIA GPU)
+
+```bash
+python -m pip install "torch==2.14.1" --index-url https://download.pytorch.org/whl/cu130   # once; see requirements.txt
+python -m vericite gate              # memory/speed check (D-003), keeps no weights
+python -m vericite smoke-rationale   # tiny end-to-end check, keeps no weights
+python -m vericite train-rationale   # ~15-20 min on an RTX 3050 laptop GPU
+```
+
+Settings: `configs/rationale_selector.json`. The model is saved to
+`checkpoints/finetuned/phase4_rationale_selector_seed42/` (~750 MB, not in Git); logs and
+metrics to `reports/generated/experiments/phase4_rationale_selector_seed42/`.
 
 ### Baselines (validation split only, CPU, a few seconds)
 

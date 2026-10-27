@@ -2,7 +2,7 @@
 
 *Only approved decisions go here. See docs/DECISIONS.md for why.*
 
-## Current actual state (2026-10-27, end of Phase 3)
+## Current actual state (2026-10-27, end of Phase 4)
 - `VerCite/` is a Git repository (branch `main`, no remote).
 - VeriCite is a **standalone verifier** (D-004). It does not integrate with any
   research assistant; it takes (claim sentence, abstract text) as input.
@@ -19,8 +19,13 @@
     TF-IDF + logistic regression), `vericite/baseline_experiment.py`
     (`python -m vericite baselines`) — Phase 3.
   - `scripts/compare_reference_metrics.py`: runs the official scripts vs our port.
-  - `tests/`: 66 tests on synthetic fixtures.
-  - No neural models yet.
+  - `vericite/models/pretrained.py` (pinned checkpoint, checksum, read-only guard),
+    `vericite/models/rationale.py` (selector model, inference `EvidenceSelector`),
+    `vericite/train_rationale.py` (gate, smoke, training), `vericite/evaluation/
+    rationale_threshold.py` (shared ≤3-sentence selection + threshold tuning),
+    `configs/rationale_selector.json` — Phase 4.
+  - `tests/`: 77 tests on synthetic fixtures (CPU only).
+  - Rationale selector trained (Phase 4); no label predictor yet.
 
 ```
 data/raw/ --(scifact.load_*, validate)--> Claims + Corpus

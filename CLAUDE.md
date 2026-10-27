@@ -30,6 +30,8 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 - NEI label-predictor examples never use empty evidence: sample 1–3 sentences from the
   cited abstract, with the number of sentences drawn from the gold evidence-length
   distribution of our train split (D-015).
+- `annotation/` (real-report labels, D-028) is a held-out test set: never train or tune
+  on it, never edit committed label files, run VeriCite on it only in Phase 7.
 - When temporarily mutating code to test the tests, run Python with `-B` or clear
   `__pycache__` afterwards (stale bytecode incident, TEST_LOG run 23).
 - No hard-coded keys, credentials, machine paths or dataset locations (use config/env).
@@ -45,6 +47,9 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 - Health check: `python -m vericite info`
 - Data: `python -m vericite download`, `python -m vericite prepare`
 - Baselines: `python -m vericite baselines` (validation split only)
+- Rationale selector: `python -m vericite gate` (memory/speed only), `smoke-rationale`,
+  `train-rationale` (config: configs/rationale_selector.json)
+- Pretrained weights in checkpoints/pretrained/ are read-only and never overwritten (D-021).
 - Metrics are official SciFact ports (`vericite/evaluation/`); never substitute plain
   accuracy or rename metrics. See docs/EVALUATION.md.
 

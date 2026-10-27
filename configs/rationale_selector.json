@@ -1,0 +1,30 @@
+{
+  "experiment_name": "phase4_rationale_selector_seed42",
+  "seed": 42,
+  "pretrained": {
+    "name": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+    "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb"
+  },
+  "max_length": 256,
+  "precision": "fp32",
+  "freeze_embeddings": true,
+  "gradient_checkpointing": true,
+  "batch_size": 8,
+  "gradient_accumulation_steps": 2,
+  "learning_rate": 2e-05,
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.1,
+  "max_grad_norm": 1.0,
+  "epochs": 3,
+  "positive_class_weight": "train_negatives_over_positives",
+  "eval_batch_size": 32,
+  "log_every_steps": 25,
+  "notes": {
+    "max_length": "D-022 shared limit; truncates 2/6733 train and 0/1693 validation rationale inputs (measured 2026-10-27)",
+    "precision": "fp32 weights and maths; mixed precision only after a stability test and a recorded decision",
+    "freeze_embeddings": "Phase 0 Option A plan: the 128k-word embedding matrix (~98M params) stays at its pretrained values so optimiser memory fits a 4 GB GPU",
+    "gradient_accumulation_steps": "effective batch = 8 x 2 = 16",
+    "epochs": "best epoch chosen by validation rationale-selection F1",
+    "positive_class_weight": "BCE pos_weight = (#negative / #positive) in train_rationale.jsonl only"
+  }
+}

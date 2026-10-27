@@ -181,3 +181,42 @@ e561de35454863494612d5b2e1d5584d81e520e9f96173b3287115ac4a3b5302  label_predicti
 5ab142c91b77eb95bdab71ad12eab2a0f1ddc441ed20e586a20d86dec5ab0182  rationale_predictions.jsonl
 ce83c5304c7c375580327bb738863d73abd28cfa3ac220da0794e21d30fafd43  metrics.json
 ```
+
+## 2026-10-27 — Phase 4 (in progress: code built, no GPU run yet)
+
+**Environment:** `.venv` Python 3.11.9; added torch 2.14.1+cu130, transformers 5.21.0,
+sentencepiece 0.2.2 (with tokenizers 0.23.3, safetensors 0.8.0, huggingface_hub 2.3.0).
+Pre-flight: Phase 3 APPROVED, compute mode A, processed files = run 26, on AC power,
+2.8 GB system RAM free, GPU 0 MiB used.
+
+| # | Command | Result |
+|---|---|---|
+| 32 | `torch.cuda.is_available()` etc. | True; RTX 3050 Laptop GPU, capability (8, 6), bf16 supported; `mem_get_info` free 3,299 MiB of 4,095 MiB |
+| 33 | `fetch_pretrained()` | 7 files at revision 6f5cf0a; `model.safetensors` 368,877,646 bytes, SHA-256 matches D-021; files read-only |
+| 34 | token lengths with the checkpoint tokenizer | pair format `[CLS] sentence [SEP] claim [SEP]`; train_rationale median 50, p99 133, max 281, >256: 2; validation_rationale max 249, >256: 0; train_label max 249; validation_label max 244 |
+| 35 | `python -B -m vericite baselines` after moving shared helpers; `sha256sum -c` vs run 30 | 5/5 identical (refactor changed no output) |
+| 36 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest tests/test_rationale_model.py` | 11 passed (tiny random DeBERTa, CPU) |
+| 37 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest` | 77 passed in 10.79s |
+
+No gate, smoke or training run on the GPU yet: paused for P-9.
+
+### Phase 4 — gate, smoke test, training
+| # | Command | Result |
+|---|---|---|
+| 38 | `python -B -m vericite gate` (gradient_checkpointing false) | peak reserved 4,374 MiB (on longest inputs 4,268), 0.907 s/step, eval 0.0258 s/example, projected 21.2 min, `passes_d003: false`; load report: only `classifier.weight`, `classifier.bias` re-initialised (size mismatch 3→1) |
+| 39 | same with gradient_checkpointing true | peak reserved 2,532 MiB (longest inputs 2,272), 0.632 s/step, eval 0.0081 s/example, projected 13.9 min, `passes_d003: true`; trainable 86,040,577 / total 184,422,913; frozen 98,382,336 |
+| 40 | `python -B -m vericite smoke-rationale` (8 steps, 10 validation claims) | losses 1.509 → 0.985, all finite; 106 validation examples scored; reload max abs score difference 0.0; checkpoint 746,057,967 bytes, deleted; peak 3,000 MiB |
+| 41 | `python -B -m vericite train-rationale` | started in background; see run 42 |
+| 42 | (run 41 finished) | exit 0; 15.0 min; best epoch 1: threshold 0.15, P 0.5776, R 0.6634, **F1 0.6175**; epoch 2: 0.10 / 0.5336 / 0.7079 / 0.6085; epoch 3: 0.05 / 0.5676 / 0.6238 / 0.5943; pos_weight 7.18104; 421 steps/epoch; training peak 3,482 MiB; loss at step 25 of epoch 1 = 1.333, step 400 of epoch 3 = 0.529; checkpoint 746,058,284 bytes |
+| 43 | reload checkpoint with `EvidenceSelector.load`, score all 1,693 validation pairs twice (GPU) | max abs diff vs training-time scores 0.0; between the two runs 0.0; recomputed F1 0.6175; max 3 sentences per abstract; params float32 |
+| 44 | `python -B scripts/plot_threshold_sweep.py` (after `pip install matplotlib==3.11.2`) | wrote `reports/generated/figures/threshold_sweep.{png,svg,csv}`; image inspected; label moved off the crossing lines and re-rendered |
+| 45 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest`; `python -m vericite info` | 77 passed in 10.77s; heavy ML modules loaded: none |
+
+Phase 4 artifact SHA-256:
+```
+2da0dc20932ec8b98f3038900b16a34938135e9d6dd190c405e7d2bb5331fa2a  phase4_rationale_selector_seed42/metrics.json
+a3e89e4aacd4ddf307f16581d9ef88a4cecf7eb16330e1383c3ccc2702d48ec3  phase4_rationale_selector_seed42/validation_probabilities.jsonl
+b7f8af004d7454e6e3bbe977d09a5225f20463c025bcf26a7ffbd89894377e9f  phase4_rationale_selector_seed42/validation_rationale_predictions.jsonl
+aef68ad20599f2fbe828f1986e97afd7e376667f5d66332f10191d26ad6ce28a  phase4_rationale_selector_seed42/train_log.jsonl
+07d535c56c0f447c57a1206a2114a43e0dedafeb110856200ac959ec4cf6fe3c  figures/threshold_sweep.csv
+```

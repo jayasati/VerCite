@@ -57,6 +57,34 @@ def baselines() -> int:
     return 0
 
 
+def gate() -> int:
+    import json
+
+    from vericite.train_rationale import gate as run_gate
+
+    print(json.dumps(run_gate(load_settings()), indent=2))
+    return 0
+
+
+def smoke() -> int:
+    import json
+
+    from vericite.train_rationale import smoke as run_smoke
+
+    print(json.dumps(run_smoke(load_settings()), indent=2))
+    return 0
+
+
+def train_rationale() -> int:
+    import json
+
+    from vericite.train_rationale import train
+
+    metrics = train(load_settings())
+    print(json.dumps({k: v for k, v in metrics.items() if k != "threshold_sweep_best_epoch"}, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vericite")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -64,6 +92,9 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("download", help="download SciFact and HealthVer into data/raw")
     commands.add_parser("prepare", help="validate raw data, split, build examples")
     commands.add_parser("baselines", help="run non-neural baselines + BM25 on the validation split")
+    commands.add_parser("gate", help="measure GPU memory/speed for the rationale selector (D-003); keeps no weights")
+    commands.add_parser("smoke-rationale", help="tiny end-to-end check of the rationale selector; keeps no weights")
+    commands.add_parser("train-rationale", help="train the rationale selector (validation split only)")
 
     args = parser.parse_args(argv)
     if args.command == "info":
@@ -74,6 +105,12 @@ def main(argv: list[str] | None = None) -> int:
         return prepare()
     if args.command == "baselines":
         return baselines()
+    if args.command == "gate":
+        return gate()
+    if args.command == "smoke-rationale":
+        return smoke()
+    if args.command == "train-rationale":
+        return train_rationale()
     return 1
 
 

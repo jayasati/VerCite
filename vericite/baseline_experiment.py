@@ -10,7 +10,6 @@ import hashlib
 import json
 import platform
 import subprocess
-from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -21,17 +20,16 @@ from vericite.baselines import (
     TfidfRationaleSelector,
     label_input,
     majority_label,
-    select_sentences,
 )
 from vericite.config import REPO_ROOT, Settings
 from vericite.data.prepare import write_jsonl
 from vericite.data.scifact import load_corpus, read_jsonl
 from vericite.evaluation.classification import label_metrics
+from vericite.evaluation.rationale_threshold import THRESHOLD_GRID, rationale_predictions, tune_threshold
 from vericite.evaluation.scifact_metrics import pipeline_metrics, rationale_selection_metrics, retrieval_hits
 from vericite.labels import CONTRADICTS, LABELS, NOT_ENOUGH_INFO, SUPPORTS
 from vericite.retrieval.bm25 import BM25, abstract_text
 
-THRESHOLD_GRID = [round(0.05 * i, 2) for i in range(1, 20)]
 RETRIEVAL_KS = (1, 3, 5, 10, 20)
 TO_OFFICIAL = {SUPPORTS: "SUPPORT", CONTRADICTS: "CONTRADICT"}
 
@@ -65,28 +63,6 @@ train). Not the held-out official dev split, which was not opened.
 Files: config.json (settings, versions, input checksums), metrics.json, and the
 predictions behind every number (*.jsonl). Regenerate: `python -m vericite baselines`.
 """
-
-
-def rationale_predictions(examples: list[dict], probabilities: list[float], claim_ids: list[int], threshold: float) -> list[dict]:
-    """Official rationale format, one row per validation claim, in claim order."""
-    scored = defaultdict(list)
-    for example, probability in zip(examples, probabilities):
-        scored[(example["claim_id"], example["doc_id"])].append((example["sentence_index"], probability))
-    rows = {claim_id: {"claim_id": claim_id, "evidence": {}} for claim_id in claim_ids}
-    for (claim_id, doc_id), sentence_scores in scored.items():
-        selected = select_sentences(sentence_scores, threshold)
-        if selected:
-            rows[claim_id]["evidence"][str(doc_id)] = selected
-    return [rows[claim_id] for claim_id in claim_ids]
-
-
-def tune_threshold(gold_rows, examples, probabilities, claim_ids) -> tuple[float, list[dict]]:
-    sweep = []
-    for threshold in THRESHOLD_GRID:
-        preds = rationale_predictions(examples, probabilities, claim_ids, threshold)
-        sweep.append({"threshold": threshold, **rationale_selection_metrics(gold_rows, preds)})
-    best = max(sweep, key=lambda row: (row["rationale_selection_f1"], -row["threshold"]))
-    return best["threshold"], sweep
 
 
 def oracle_label_inputs(label_rows: list[dict], corpus) -> list[dict]:

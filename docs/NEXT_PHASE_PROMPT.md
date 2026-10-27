@@ -1,43 +1,45 @@
-# Next phase prompt — Phase 2: data (run only after the team approves Phase 1)
+# Next phase prompt — Phase 3: BM25, baselines, compute gate
 
-You are the careful technical lead for VeriCite. Before doing anything, read
-`CLAUDE.md`, `README.md`, `docs/PROJECT_BRIEF.md`, `docs/PROJECT_STATE.md`,
-`docs/PROJECT_STATE.json`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md` and
-`docs/PHASE_REPORTS/PHASE_01.md`. Inspect `git status`. Do not rely on chat history.
+*Run only after the team approves Phase 2. Not executed automatically.*
+
+Read `CLAUDE.md`, `README.md`, `docs/PROJECT_BRIEF.md`, `docs/PROJECT_STATE.md`,
+`docs/PROJECT_STATE.json`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, `docs/DATA.md`
+and `docs/PHASE_REPORTS/PHASE_02.md`. Inspect `git status`. Do not rely on chat history.
 
 PRE-FLIGHT GATE
-- Phase 1 must be marked approved in the project state (the team updates it or says
-  so). Otherwise state the blocker and stop.
+- Phase 2 must be marked APPROVED in the project state. If not, stop.
 - No uncommitted user changes your work could overwrite.
+- If `data/processed/scifact/` is missing, run `python -m vericite download` and
+  `python -m vericite prepare`, and confirm the processed-file SHA-256s match TEST_LOG
+  run 26.
 
-GOAL: get SciFact (and, if clearly licensed, HealthVer) onto disk and into simple,
-tested Python structures, with the train/validation split fixed. No models.
+GOAL
+Establish honest reference points before any neural training, and measure whether
+DeBERTa-v3-base can be trained on this laptop.
 
 TASKS
-1. `scripts/download_data.py` (or `python -m vericite download`): download SciFact
-   into `<data_dir>/raw/scifact/` using `vericite.config`. Idempotent (skip if present),
-   verify archive size/checksum if the source provides one. Record source URL,
-   version and licence in `docs/DATA.md`.
-2. Find the official HealthVer source and licence. Download only if both are clear;
-   otherwise record it as a blocker in PROJECT_STATE. Do not guess its format.
-3. `vericite/data/scifact.py`: loaders returning small dataclasses (Claim, Abstract
-   with sentence list, gold evidence). Use the standard library; justify any new
-   dependency in `requirements` files.
-4. From the actual files, check whether the official **test** claims include
-   labels/evidence. Record the finding. D-005 assumes they do not; if they do, stop
-   and ask the team before changing the held-out split.
-5. Claim-level split of official **train** into train/validation, fixed seed from
-   settings, ratio proposed and recorded in DECISIONS.md. Save under
-   `<data_dir>/processed/`. Assert no claim id is in both. Read the official **dev**
-   (held-out) split only to count rows.
-6. `python -m vericite stats` (or a script): counts per split and label, sentences per
-   abstract; record its real output in TEST_LOG.md.
-7. Tests on tiny hand-made fixtures only: loader parsing, split disjointness, split
-   determinism for a fixed seed, held-out file not used by the split code.
-8. Do NOT build training examples, BM25, baselines or models (Phase 3+).
+1. BM25 over the SciFact corpus, standard library only (justify any dependency).
+   Evaluate retrieval recall@k (k = 1, 3, 5, 10) of the cited docs on our
+   **validation** split only.
+2. Simple baselines on **validation** only:
+   - rationale: word-overlap (or TF-IDF) score with a threshold tuned on validation,
+     top ≤ 3 sentences; report sentence-level precision/recall/F1;
+   - label: majority class, plus one simple non-neural baseline; report accuracy and
+     macro-F1 on gold evidence.
+   Write metric JSON to `reports/generated/`; record numbers only as observed.
+3. Compute gate (D-003): install CUDA-enabled PyTorch and `transformers` in `.venv`,
+   with written reasons and pinned versions; confirm `torch.cuda.is_available()`.
+   Run a ≤ 50-step smoke training of DeBERTa-v3-base on a slice of
+   `train_rationale.jsonl`: frozen embeddings, mixed precision, gradient checkpointing,
+   max length 256 (try 128 if needed). Record peak VRAM, seconds/step and the
+   projected full-epoch time. Apply the pass/fail rule exactly as written in D-003;
+   if it fails, repeat for DeBERTa-v3-small and report it as a deviation.
+   The smoke run is not a model: report no accuracy from it and do not keep weights.
+4. Tests for BM25 ranking and metric functions on tiny fixtures.
+5. Do NOT touch the official dev split. Do NOT fully train either model.
 
-CLOSEOUT: update PHASE_02.md (changed files, commands, actual outputs, plain-language
-explanation, 5 viva Q&A), TEST_LOG.md, PROJECT_STATE.md/.json
-(COMPLETED_WAITING_FOR_APPROVAL), ARCHITECTURE.md (only what now exists),
-DECISIONS.md, and write but do not run NEXT_PHASE_PROMPT.md for Phase 3. Suggest a
-commit message; do not commit or push. Stop.
+CLOSEOUT
+Write `docs/PHASE_REPORTS/PHASE_03.md` (changed files, commands, actual outputs,
+gate decision, plain-language explanation, 5 viva Q&A); update TEST_LOG, PROJECT_STATE
+(.md/.json → COMPLETED_WAITING_FOR_APPROVAL), DECISIONS, ARCHITECTURE; write but do not
+run NEXT_PHASE_PROMPT.md for Phase 4. Suggest a commit message; do not commit. Stop.

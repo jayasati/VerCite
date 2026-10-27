@@ -1,0 +1,3 @@
+{"doc_id": 101, "title": "Synthetic trial of Drug X", "abstract": ["We ran a trial of Drug X in 200 adults.", "Participants took Drug X or placebo for twelve weeks.", "Drug X reduced systolic blood pressure by 8 mmHg.", "No serious adverse events were reported."], "structured": false}
+{"doc_id": 102, "title": "Synthetic cohort study of Vitamin Y", "abstract": ["We followed 1,000 children for five years.", "Vitamin Y intake was not linked to height."], "structured": false}
+{"doc_id": 103, "title": "Synthetic survey of sleep", "abstract": ["We surveyed 500 nurses about shift work.", "Night shifts were common.", "Sleep duration was self-reported."], "structured": false}

@@ -1,0 +1,4 @@
+id,evidence,claim,label,topic_ip,question
+1,Drug X reduced blood pressure in a synthetic trial.,Drug X lowers blood pressure.,Supports,1,does drug x lower blood pressure?
+2,Drug X reduced blood pressure in a synthetic trial.,Drug X raises blood pressure.,Refutes,1,does drug x lower blood pressure?
+3,Vitamin Y was studied in children.,Vitamin Y cures colds.,Neutral,2,does vitamin y cure colds?

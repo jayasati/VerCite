@@ -27,14 +27,38 @@ def show_info() -> int:
     return 0
 
 
+def download() -> int:
+    # Imported here so `info` stays fast and never touches the network code.
+    from vericite.data.download import download_all
+
+    download_all(load_settings().data_dir / "raw")
+    return 0
+
+
+def prepare() -> int:
+    import json
+
+    from vericite.data.prepare import prepare as run_prepare
+
+    stats = run_prepare(load_settings())
+    print(json.dumps(stats, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vericite")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info", help="show version and settings (health check)")
+    commands.add_parser("download", help="download SciFact and HealthVer into data/raw")
+    commands.add_parser("prepare", help="validate raw data, split, build examples")
 
     args = parser.parse_args(argv)
     if args.command == "info":
         return show_info()
+    if args.command == "download":
+        return download()
+    if args.command == "prepare":
+        return prepare()
     return 1
 
 

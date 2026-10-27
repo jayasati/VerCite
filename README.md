@@ -4,8 +4,8 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 1 — development foundation only. There is no verification logic,
-> dataset or trained model yet. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 2 — data loading and example building. There is no verification
+> logic or trained model yet. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -51,14 +51,24 @@ python -m vericite info       # health check: version, resolved folders, seed
 Expected: it prints `VeriCite 0.1.0`, the three folders (they may say
 `not created yet`), the seed, and `heavy ML modules loaded: none`.
 
+### Data
+
+```bash
+python -m vericite download   # SciFact + HealthVer into data/raw/ (~17 MB), checksum-verified
+python -m vericite prepare    # validate, split train/validation, build training examples
+```
+
+Details, file formats and the rules about the held-out split: `docs/DATA.md`.
+Sources, licences and checksums: `docs/DATA_MANIFEST.md`.
+
 ## Test
 
 ```bash
 python -m pytest
 ```
 
-Expected: all tests pass. Tests use only the tiny synthetic file
-`tests/fixtures/sample_claims.jsonl`, never a real dataset.
+Expected: all tests pass. Tests use only tiny synthetic files in `tests/fixtures/`,
+never a real dataset, so they run without downloading anything.
 
 ## Folders
 

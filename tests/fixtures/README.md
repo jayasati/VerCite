@@ -1,5 +1,13 @@
 # Test fixtures
 
+All files here are **hand-written and synthetic**, never copied from a real dataset:
+
+- `scifact/corpus.jsonl`, `scifact/claims.jsonl` — 3 abstracts and 3 claims in the real
+  SciFact file format (one SUPPORT, one CONTRADICT with two evidence sets, one NEI
+  claim citing two docs).
+- `healthver_sample.csv` — 3 rows in the real HealthVer CSV format, one per label.
+- `sample_claims.jsonl` — described below.
+
 `sample_claims.jsonl` is **hand-written and synthetic**. "Drug X" is not a real drug,
 and the abstract is not from a real paper. It exists only so tests have a tiny,
 fixed input. It must never be used as training data or reported as a result.

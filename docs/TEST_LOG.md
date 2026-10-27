@@ -62,3 +62,62 @@ tests\test_sample_fixture.py ...                                         [100%]
 ============================= 10 passed in 0.22s ==============================
 ```
 Not run: README setup steps in PowerShell (only Git Bash was used).
+
+## 2026-10-27 — Phase 2 (data)
+
+**Environment:** same laptop; Git Bash; `.venv` Python 3.11.9, pytest 8.4.2. No new
+dependencies (standard library only).
+
+| # | Command | Result |
+|---|---|---|
+| 21 | `python -m vericite download` (first run) | exit 0; 4 files downloaded; SHA-256 values in DATA_MANIFEST.md; `checksum_verified_against_expected: false` (nothing pinned yet) |
+| 21b | `python -m vericite download` (after pinning SHA-256s) | "already present" ×4; all 4 `checksum_verified_against_expected: true` |
+| — | schema inspection scripts (`python -I -`) | fields/counts as in DATA.md; test split keys `('claim','id')` only; every CV fold contains 300/300 dev ids |
+| 22 | `python -m vericite prepare` | exit 0; counts as in PHASE_02.md; `empty_evidence_label_examples` 0 / 0 |
+| — | `python -m pytest` | 40 passed in 0.36s |
+| — | mutation: `randint(1,` → `randint(0,` then `pytest tests/test_examples.py` | 6 failed, 4 passed (tests catch empty NEI evidence); file restored |
+| 23 | `prepare` again, `sha256sum -c` against run 22 | **FAILED** for `train_label.jsonl`, `validation_label.jsonl` (rationale files and split OK). Dev isolation check: 809 claim ids in processed files, 0 overlap with dev ids |
+| — | diagnosis: `PYTHONHASHSEED` 0/1/12345/random, plus re-applying the mutation | all gave hashes `03e05baf…`/`7958b81e…`, identical to the mutated sampler's output ⇒ a stale mutated `.pyc` was being used (same-second edit, same file size) |
+| 24 | delete `__pycache__`; `prepare` with `PYTHONHASHSEED` 0 and 777 | both `4c788030…`/`d92f7391…` = run 22; `sha256sum -c` all 5 files OK; stats identical |
+| 25 | added empty-evidence guard to `prepare`; `pytest`; `prepare`; `sha256sum -c` | 40 passed in 0.36s; 5/5 OK |
+
+Processed-file SHA-256 (seed 42, run 25):
+```
+2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45  split.json
+4c7880300b1169a95d5f9455b8258a14009ef0d2279fa6d1cc5001ab01896eeb  train_label.jsonl
+a6da733c37f34170272932d5a97a84aabba4d57b30b4e02513624e82872fb70d  train_rationale.jsonl
+d92f73916e93f0545b0ba1815ffd43e9c355e97bd2a8e17ff9943c4520811f86  validation_label.jsonl
+aabd91d3d89b35c6b5141ad3cc22fc5ea21df742ca8947246829e11c636898fd  validation_rationale.jsonl
+```
+Lesson: for mutation checks, run with `python -B` or clear `__pycache__` after restoring.
+
+### Phase 2 addendum — D-015 (NEI length follows gold lengths)
+| # | Command | Result |
+|---|---|---|
+| 26a | clear `__pycache__`; `python -B -m pytest` | 44 passed in 0.34s |
+| 26b | `PYTHONHASHSEED=0 python -B -m vericite prepare`, then `PYTHONHASHSEED=999` same, `sha256sum -c` | 5/5 OK; stats.json output identical; empty evidence 0 / 0; train weights `{1: 717, 2: 45, 3: 5}`; train NEI sizes 266/14/2; validation NEI sizes 67/6 |
+
+Processed-file SHA-256 (seed 42, run 26 — **current**):
+```
+2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45  split.json              (same as run 25)
+8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8  train_label.jsonl       (changed by D-015)
+a6da733c37f34170272932d5a97a84aabba4d57b30b4e02513624e82872fb70d  train_rationale.jsonl   (same as run 25)
+279e5e747deb018ec71897ab27ebbb5578ed4e78e157d36672f11eb3fd84994c  validation_label.jsonl  (changed by D-015)
+aabd91d3d89b35c6b5141ad3cc22fc5ea21df742ca8947246829e11c636898fd  validation_rationale.jsonl (same as run 25)
+```
+
+Pytest output (run 25):
+```
+collected 40 items
+
+tests\test_cli.py ..                                                     [  5%]
+tests\test_config.py .....                                               [ 17%]
+tests\test_download.py ...                                               [ 25%]
+tests\test_examples.py ..........                                        [ 50%]
+tests\test_healthver.py ....                                             [ 60%]
+tests\test_sample_fixture.py ...                                         [ 67%]
+tests\test_scifact_loader.py ........                                    [ 87%]
+tests\test_split.py .....                                                [100%]
+
+============================= 40 passed in 0.36s ==============================
+```

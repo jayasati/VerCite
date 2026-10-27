@@ -1,48 +1,62 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 1,
-  "phase_name": "Development foundation",
-  "phase_status": "COMPLETED_WAITING_FOR_APPROVAL",
-  "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain, BM25 open retrieval, predict CLI. No research-assistant integration.",
+  "current_phase": 2,
+  "phase_name": "Data loading, split and example building",
+  "phase_status": "APPROVED",
+  "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI. No research-assistant integration.",
   "compute_mode": "A_laptop_only",
   "compute_gate": "Phase 3 smoke test: peak VRAM < 3.6 GB and projected <= 3 h per model; else DeBERTa-v3-small as a reported deviation",
-  "python": "3.11.9 via py -3.11, venv at .venv (created)",
-  "held_out_split": "official SciFact dev (verify test labels absent in Phase 2)",
+  "python": "3.11.9 via py -3.11, venv at .venv",
+  "held_out_split": "official SciFact dev (300 claims); test split confirmed unlabelled (0/300 rows with evidence)",
   "phase_plan": {
     "0": "audit",
     "1": "foundation",
-    "2": "data: download, loaders, train/val split, stats",
-    "3": "example builders, BM25, baselines, compute gate",
+    "2": "data: download, loaders, split, example builders",
+    "3": "BM25, baselines, compute gate",
     "4": "rationale selector",
     "5": "label predictor + pipeline",
     "6": "predict CLI demo",
     "7": "final evaluation"
   },
-  "completed_phases": [0, 1],
+  "completed_phases": [
+    0,
+    1,
+    2
+  ],
+  "approved_phases": [
+    0,
+    1,
+    2
+  ],
   "changed_files": [
-    "README.md",
-    ".env.example",
-    ".gitattributes",
-    "pyproject.toml",
-    "requirements-dev.txt",
-    "vericite/__init__.py",
     "vericite/__main__.py",
-    "vericite/config.py",
-    "vericite/labels.py",
-    "tests/test_cli.py",
-    "tests/test_config.py",
-    "tests/test_sample_fixture.py",
+    "vericite/data/__init__.py",
+    "vericite/data/download.py",
+    "vericite/data/scifact.py",
+    "vericite/data/healthver.py",
+    "vericite/data/split.py",
+    "vericite/data/examples.py",
+    "vericite/data/prepare.py",
+    "tests/test_download.py",
+    "tests/test_scifact_loader.py",
+    "tests/test_split.py",
+    "tests/test_examples.py",
+    "tests/test_healthver.py",
     "tests/fixtures/README.md",
-    "tests/fixtures/sample_claims.jsonl",
-    "CLAUDE.md",
+    "tests/fixtures/scifact/corpus.jsonl",
+    "tests/fixtures/scifact/claims.jsonl",
+    "tests/fixtures/healthver_sample.csv",
+    "README.md",
+    "docs/DATA.md",
+    "docs/DATA_MANIFEST.md",
     "docs/ARCHITECTURE.md",
     "docs/DECISIONS.md",
-    "docs/PROJECT_BRIEF.md",
     "docs/PROJECT_STATE.md",
     "docs/PROJECT_STATE.json",
     "docs/TEST_LOG.md",
     "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_01.md"
+    "docs/PHASE_REPORTS/PHASE_02.md",
+    "CLAUDE.md"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -55,27 +69,151 @@
   },
   "test_command": "python -m pytest",
   "health_check_command": "python -m vericite info",
+  "data_commands": [
+    "python -m vericite download",
+    "python -m vericite prepare"
+  ],
   "tests_run": [
     {
       "date": "2026-10-27",
       "phase": 1,
-      "command": ".venv/Scripts/python.exe -m pytest",
-      "result": "10 passed in 0.22s, exit 0"
+      "command": "python -m pytest",
+      "result": "10 passed in 0.22s"
     },
     {
       "date": "2026-10-27",
-      "phase": 1,
-      "command": ".venv/Scripts/python.exe -m vericite info",
-      "result": "exit 0; heavy ML modules loaded: none"
+      "phase": 2,
+      "command": "python -m pytest",
+      "result": "40 passed in 0.36s"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 2,
+      "command": "python -m vericite prepare + sha256sum -c",
+      "result": "5/5 processed files identical across runs and PYTHONHASHSEED values (after clearing stale .pyc; see TEST_LOG run 23-24)"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 2,
+      "command": "python -B -m pytest",
+      "result": "44 passed in 0.34s (after D-015)"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 2,
+      "command": "python -B -m vericite prepare (2 hash seeds) + sha256sum -c",
+      "result": "5/5 identical; rationale files and split.json unchanged from run 25; label files changed by D-015"
     }
   ],
-  "actual_results": [],
+  "actual_results": {
+    "note": "Data facts only. No model has been trained; no scores exist.",
+    "scifact": {
+      "corpus_abstracts": 5183,
+      "official_train_claims": 809,
+      "official_dev_claims_held_out": 300,
+      "official_test_claims_unlabelled": 300,
+      "test_rows_with_labels": 0,
+      "split_seed": 42,
+      "validation_fraction_target": 0.2,
+      "train": {
+        "claims": 646,
+        "claim_doc_pairs": 732,
+        "rationale_examples": 6733,
+        "rationale_positive": 823,
+        "label_examples": {
+          "SUPPORTS": 481,
+          "CONTRADICTS": 286,
+          "NEI": 282
+        },
+        "empty_evidence": 0,
+        "nei_evidence_sizes": {
+          "1": 266,
+          "2": 14,
+          "3": 2
+        }
+      },
+      "validation": {
+        "claims": 163,
+        "claim_doc_pairs": 187,
+        "rationale_examples": 1693,
+        "rationale_positive": 202,
+        "label_examples": {
+          "SUPPORTS": 135,
+          "CONTRADICTS": 55,
+          "NEI": 73
+        },
+        "empty_evidence": 0,
+        "nei_evidence_sizes": {
+          "1": 67,
+          "2": 6
+        }
+      },
+      "shared_claims_across_split": 0,
+      "shared_docs_across_split": 0,
+      "nei_size_weights_from_train": {
+        "1": 717,
+        "2": 45,
+        "3": 5
+      }
+    },
+    "healthver": {
+      "train": {
+        "pairs": 10590,
+        "SUPPORTS": 3782,
+        "CONTRADICTS": 2411,
+        "NEI": 4397
+      },
+      "dev": {
+        "pairs": 1917,
+        "SUPPORTS": 533,
+        "CONTRADICTS": 391,
+        "NEI": 993
+      },
+      "test": {
+        "pairs": 1823,
+        "SUPPORTS": 671,
+        "CONTRADICTS": 425,
+        "NEI": 727
+      }
+    }
+  },
   "blockers": [],
-  "manual_checks_pending": ["README setup in PowerShell on a team member's laptop"],
-  "decisions": ["D-001", "D-002", "D-003", "D-004", "D-005", "D-006", "D-007", "D-008", "D-009", "D-010"],
-  "pending_decisions": ["P-5 demo interface: CLI only vs minimal local API/page"],
-  "git_commit_if_any": "4e18efe0a8011b84b85c60eb6c26d1167d00ab67 (Phase 0; Phase 1 not committed)",
-  "git": {"initialised": true, "branch": "main", "remote": null},
-  "next_allowed_phase": null,
-  "next_phase_after_approval": 2
+  "manual_checks_pending": [
+    "README setup in PowerShell on a team member's laptop"
+  ],
+  "decisions": [
+    "D-001",
+    "D-002",
+    "D-003",
+    "D-004",
+    "D-005",
+    "D-006",
+    "D-007",
+    "D-008",
+    "D-009",
+    "D-010",
+    "D-011",
+    "D-012",
+    "D-013",
+    "D-014",
+    "D-015",
+    "D-016"
+  ],
+  "pending_decisions": [
+    "P-5 demo interface: CLI only vs minimal local API/page"
+  ],
+  "git_commit_if_any": "4ef1eb8 (Phase 1); 4e18efe (Phase 0); Phase 2 committed after this update",
+  "git": {
+    "initialised": true,
+    "branch": "main",
+    "remote": null
+  },
+  "next_allowed_phase": 3,
+  "processed_sha256_run26": {
+    "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
+    "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
+    "train_rationale.jsonl": "a6da733c37f34170272932d5a97a84aabba4d57b30b4e02513624e82872fb70d",
+    "validation_label.jsonl": "279e5e747deb018ec71897ab27ebbb5578ed4e78e157d36672f11eb3fd84994c",
+    "validation_rationale.jsonl": "aabd91d3d89b35c6b5141ad3cc22fc5ea21df742ca8947246829e11c636898fd"
+  }
 }

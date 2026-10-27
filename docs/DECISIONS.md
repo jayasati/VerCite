@@ -88,6 +88,52 @@ an entry; add a new one that supersedes it.
 - **Consequences:** Commands must be run from the repository root (documented in
   README). Revisit only if a later phase needs installation.
 
+## D-011 — Phase 2 includes example building (2026-10-27, team prompt)
+- **Context:** D-009 put example builders in Phase 3. The team's Phase 2 prompt asks for
+  them now.
+- **Chosen:** Follow the prompt. Phase 2 = download, loaders, split, both example
+  builders. Phase 3 = BM25, baselines, compute gate. Supersedes that part of D-009.
+
+## D-012 — Validation split design (2026-10-27, Phase 2)
+- **Chosen:** Split official SciFact train only. Group claims connected through shared
+  cited docs (union-find), shuffle groups with `random.Random(seed)`, fill validation
+  to `round(0.2 × claims)`. Seed 42 (`VERICITE_SEED`). Validation NEI sampling uses
+  seed + 1 so the two sides use independent random streams.
+- **Reason:** 809 train claims form 490 groups (largest has 8 claims); a plain
+  claim-level split would put the same abstract on both sides.
+- **Result (observed):** 646 train / 163 validation claims; 0 shared claims, 0 shared docs.
+
+## D-013 — Example design and HealthVer use (2026-10-27, Phase 2)
+- **Chosen:** (a) Rationale examples: every sentence of every cited abstract, label 1
+  if in any gold evidence set. (b) Label examples: one per gold evidence set for
+  SUPPORTS/CONTRADICTS (sets are minimal and almost all ≤ 3 sentences, matching the
+  ≤ 3-sentence selector cap; one set has 4 and is kept as gold); one per NEI
+  (claim, doc) with 1–3 sampled sentences, never empty. (c) HealthVer: evaluation of
+  the label predictor only, never training. It has no sentence rationales.
+- **Consequences:** Which HealthVer split is the cross-domain test set is decided in
+  the evaluation phase (proposed: `healthver_test.csv`).
+
+## D-014 — SciFact `cross_validation/` folds are never used (2026-10-27, Phase 2)
+- **Context:** Every fold contains all 300 official dev claims (observed).
+- **Chosen:** Never read them. Documented in DATA.md and DATA_MANIFEST.md.
+
+## D-015 — NEI evidence length follows gold evidence lengths (2026-10-27, team: "go with option b")
+- **Context (was P-6):** With uniform 1/2/3-sentence NEI sampling, train NEI sizes were
+  92/95/95 while SUPPORTS/CONTRADICTS evidence was 1 sentence in 717 of 767 cases, so
+  "longer evidence ⇒ NEI" was a learnable shortcut.
+- **Chosen:** Option (b). For each NEI example draw the number of sentences k ∈ {1,2,3}
+  with odds equal to the gold evidence-set sizes of **our train split** (sets longer
+  than 3 count as 3), limited to the abstract's length; then sample k distinct
+  sentences. Same odds for train and validation, so validation never shapes training
+  data. Still 1–3 sentences, still never empty, still seeded.
+- **Refines** the approved NEI rule; does not replace it.
+- **Observed:** train weights {1: 717, 2: 45, 3: 5}; train NEI sizes 266/14/2;
+  validation NEI sizes 67/6/0. Rationale files and split.json unchanged.
+- **Consequence:** After Phase 4, compare against the trained selector's real output
+  lengths; switching to those would need a new decision.
+
+## D-016 — Phase 2 approved (2026-10-27, team)
+
 ## Pending decisions (need team approval; not decided)
 - P-5 Demonstration interface: CLI only (recommended default), or a minimal local
   API/page. Decide before the demo phase.

@@ -2,14 +2,26 @@
 
 *Only approved decisions go here. See docs/DECISIONS.md for why.*
 
-## Current actual state (2026-10-27, end of Phase 1)
+## Current actual state (2026-10-27, end of Phase 2)
 - `VerCite/` is a Git repository (branch `main`, no remote).
 - VeriCite is a **standalone verifier** (D-004). It does not integrate with any
   research assistant; it takes (claim sentence, abstract text) as input.
-- What exists (D-010): `vericite/` with `config.py` (settings from env / `.env` /
-  defaults), `labels.py` (the three label names), `__main__.py` (`python -m vericite
-  info` health check). `tests/` with 10 tests and a synthetic fixture.
-  No verification logic, data or models yet.
+- What exists:
+  - `vericite/config.py`, `labels.py`, `__main__.py` (commands `info`, `download`,
+    `prepare`) — Phase 1 (D-010).
+  - `vericite/data/`: `download.py` (fetch + SHA-256 pin), `scifact.py` (loader and
+    validation), `healthver.py` (loader + label mapping), `split.py` (grouped
+    train/validation split + leakage check), `examples.py` (rationale and label
+    examples), `prepare.py` (runs all of it, writes `data/processed/scifact/`).
+  - `tests/`: 40 tests on synthetic fixtures.
+  - No models, BM25 or verification logic yet.
+
+```
+data/raw/ --(scifact.load_*, validate)--> Claims + Corpus
+   official train --(split.py)--> train | validation   (no shared claims/docs)
+   each side --(examples.py)--> *_rationale.jsonl, *_label.jsonl
+   official dev --> integrity check + count only (held out, D-005)
+```
 
 ## Planned shape (approved direction; only vericite/, tests/, docs/ exist so far)
 ```

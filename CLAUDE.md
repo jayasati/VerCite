@@ -24,7 +24,10 @@ citation. Labels: SUPPORTS / CONTRADICTS / NEI. Two stages:
   until the final evaluation phase. Development and threshold tuning use only the
   validation split carved from official train.
 - NEI label-predictor examples never use empty evidence: sample 1–3 sentences from the
-  cited abstract.
+  cited abstract, with the number of sentences drawn from the gold evidence-length
+  distribution of our train split (D-015).
+- When temporarily mutating code to test the tests, run Python with `-B` or clear
+  `__pycache__` afterwards (stale bytecode incident, TEST_LOG run 23).
 - No hard-coded keys, credentials, machine paths or dataset locations (use config/env).
 - Never commit datasets, weights, secrets, venvs or large generated files.
 - Never invent data, outputs, scores, results or completed work. Record only what

@@ -1,13 +1,13 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 7,
-  "phase_name": "Standalone product scope and Phase 8-13 plan",
-  "phase_status": "COMPLETED_WAITING_FOR_APPROVAL",
-  "approved_scope": "Standalone local upload-and-check app (D-040): TXT/MD/DOCX (+PDF if P-13), numeric citations, Semantic Scholar abstract lookup by DOI, two-stage DeBERTa pipeline (D-046), JSON/CSV export; final held-out evaluation in Phase 11. Spec: docs/PRODUCT_SPEC.md.",
+  "current_phase": 9,
+  "phase_name": "Citation and reference mapping",
+  "phase_status": "APPROVED",
+  "approved_scope": "Standalone local upload-and-check app (D-040): TXT/MD/DOCX (PDF excluded, D-049), numeric citations, Semantic Scholar abstract lookup by DOI, two-stage DeBERTa pipeline (D-046), JSON/CSV export; final held-out evaluation in Phase 12 (D-050). Spec: docs/PRODUCT_SPEC.md.",
   "compute_mode": "A_laptop_only",
   "compute_gate": "Start of Phase 4: pass if peak VRAM < 3.6 GB and projected <= 3 h per model; on failure stop and escalate (D-022), no automatic model switch",
   "python": "3.11.9 via py -3.11, venv at .venv",
-  "held_out_split": "official SciFact dev AND HealthVer test, both locked until Phase 11 (D-005, D-037, D-047)",
+  "held_out_split": "official SciFact dev AND HealthVer test, both locked until the final-evaluation phase (Phase 12 per D-050)",
   "phase_plan": {
     "0": "audit",
     "1": "foundation",
@@ -17,12 +17,13 @@
     "5": "label predictor",
     "6": "pipeline + validation",
     "7": "standalone product scope + plan (D-040..D-047)",
-    "8": "report reading & citation mapping (+ fix D1)",
-    "9": "paper lookup & abstracts",
-    "10": "report-check engine & export",
-    "11": "final held-out evaluation: SciFact dev, HealthVer test, D-028 set (once, frozen)",
-    "12": "standalone app (Streamlit if P-14)",
-    "13": "hardening, documentation, release"
+    "8": "report upload & text extraction + D1 fix (D-050)",
+    "9": "citation & reference mapping",
+    "10": "paper lookup & abstracts",
+    "11": "report-check engine & export",
+    "12": "final held-out evaluation: SciFact dev, HealthVer test, D-028 set (once, frozen)",
+    "13": "standalone app (Streamlit if P-14)",
+    "14": "hardening, documentation, release"
   },
   "completed_phases": [
     0,
@@ -32,7 +33,9 @@
     4,
     5,
     6,
-    7
+    7,
+    8,
+    9
   ],
   "approved_phases": [
     0,
@@ -41,19 +44,30 @@
     3,
     4,
     5,
-    6
+    6,
+    7,
+    8,
+    9
   ],
   "changed_files": [
-    "docs/PRODUCT_SPEC.md",
-    "docs/PHASE_REPORTS/PHASE_07.md",
     "CLAUDE.md",
-    "docs/PROJECT_BRIEF.md",
+    "README.md",
     "docs/ARCHITECTURE.md",
     "docs/DECISIONS.md",
-    "docs/PROJECT_STATE.md",
+    "docs/NEXT_PHASE_PROMPT.md",
+    "docs/PHASE_REPORTS/PHASE_09.md",
+    "docs/PRODUCT_SPEC.md",
     "docs/PROJECT_STATE.json",
+    "docs/PROJECT_STATE.md",
+    "docs/REPORT_FORMAT_SUPPORT.md",
     "docs/TEST_LOG.md",
-    "docs/NEXT_PHASE_PROMPT.md"
+    "tests/fixtures/citations/*",
+    "tests/test_citation_mapping.py",
+    "vericite/__main__.py",
+    "vericite/report/citations.py",
+    "vericite/report/mapping.py",
+    "vericite/report/references.py",
+    "vericite/report/schema.py"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -221,6 +235,30 @@
       "phase": 7,
       "command": "Semantic Scholar API live check",
       "result": "404 for unknown DOI; 429 rate limiting; record without abstract"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 8,
+      "command": "pytest tests/test_extract.py",
+      "result": "37 passed"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 8,
+      "command": "python -B -m pytest (CPU)",
+      "result": "156 passed in 11.88s"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 9,
+      "command": "pytest tests/test_citation_mapping.py",
+      "result": "45 passed"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 9,
+      "command": "python -B -m pytest (CPU)",
+      "result": "201 passed"
     }
   ],
   "actual_results": {
@@ -516,22 +554,28 @@
     "D-044",
     "D-045",
     "D-046",
-    "D-047"
+    "D-047",
+    "D-048",
+    "D-049",
+    "D-050",
+    "D-051",
+    "D-052",
+    "D-053",
+    "D-054",
+    "D-055"
   ],
   "pending_decisions": [
-    "P-13 pypdf for PDF",
     "P-14 Streamlit for the app (recommended)",
-    "P-15 title lookup for references without DOI",
     "P-16 second abstract source (optional)",
     "P-17 manual candidate choice in the app (optional)"
   ],
-  "git_commit_if_any": "5fe8deb (Phase 6 review + approval); ddc09b8 (Phase 6); 10102ad (P-12) and earlier",
+  "git_commit_if_any": "a2ff038 (Phase 7) and earlier; Phase 8 and Phase 9 not committed",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": null,
+  "next_allowed_phase": 10,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
@@ -576,9 +620,8 @@
   ],
   "label_predictor_in_use": "checkpoints/finetuned/phase5_label_predictor_seed42",
   "open_items_from_phase6_review": [
-    "D1: fix first in Phase 8 (D-046)",
+    "D1: FIXED in Phase 8",
     "R1: back up the two checkpoint folders"
   ],
-  "next_phase_after_approval": 8,
   "pipeline_contract": "vericite.pipeline.VeriCitePipeline.load(selector_dir, label_dir, device).verify(claim, sentences) (D-046)"
 }

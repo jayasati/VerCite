@@ -4,8 +4,8 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 6 — the two models run as one pipeline, evaluated on our validation
-> split and HealthVer dev. Demo commands come in Phase 7. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 9 — reports can be read (TXT, Markdown, DOCX) and their numeric citations
+> mapped to the reference list. Paper lookup, verification and the app follow. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -80,6 +80,18 @@ metrics to `reports/generated/experiments/phase4_rationale_selector_seed42/`.
 python -m vericite smoke-label      # tiny end-to-end check, keeps no weights
 python -m vericite train-label      # saves checkpoints/finetuned/phase5_label_predictor_seed42/
 python -m vericite evaluate-label   # gold vs selected evidence, NLI-transfer vs fine-tuned, full pipeline
+```
+
+### Read a report (Phase 8, no GPU, no network)
+
+```bash
+python -m vericite extract tests/fixtures/reports/sample_report.docx   # JSON blocks + warnings
+```
+
+Supported: `.txt`, `.md`, `.docx`. PDF is not supported (D-049). Details: `docs/REPORT_FORMAT_SUPPORT.md`.
+
+```bash
+python -m vericite parse-report tests/fixtures/reports/sample_report.docx   # cited sentence -> reference pairs
 ```
 
 ### Pipeline evaluation (Phase 6, GPU, ~3.5 min)

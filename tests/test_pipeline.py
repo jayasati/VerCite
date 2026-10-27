@@ -97,3 +97,15 @@ def test_saved_pipeline_reloads_with_identical_results(tiny_tokenizer, tmp_path)
     first, again = pipeline.verify("a b", SENTENCES), reloaded.verify("a b", SENTENCES)
     assert first.label == again.label and [e.sentence_id for e in first.evidence] == [e.sentence_id for e in again.evidence]
     assert again.probabilities == pytest.approx(first.probabilities, abs=1e-6)
+
+
+def test_corrupted_checkpoint_raises_a_clear_load_error(tiny_tokenizer, tmp_path):
+    # D1 (Phase 6 review): corrupted weights used to raise a raw SafetensorError.
+    pipeline = make_pipeline(tiny_tokenizer, threshold=0.0)
+    save_selector(pipeline.selector.model, tiny_tokenizer, tmp_path / "selector", {"threshold": 0.0, "max_length": 48})
+    save_label(pipeline.label_predictor.model, tiny_tokenizer, tmp_path / "label", {"max_length": 48})
+    (tmp_path / "selector" / "model.safetensors").write_bytes(b"\x00\x01 not a safetensors file " * 64)
+
+    with pytest.raises(PipelineLoadError, match="rationale selector") as raised:
+        VeriCitePipeline.load(tmp_path / "selector", tmp_path / "label")
+    assert raised.value.__cause__ is not None  # the original error is kept for debugging

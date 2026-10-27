@@ -22,7 +22,8 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 - Product rules live in `docs/PRODUCT_SPEC.md`. A verdict (SUPPORTS/CONTRADICTS/NEI) exists only
   when the model ran; CITATION_NOT_FOUND / ABSTRACT_UNAVAILABLE / NEEDS_REVIEW / UNCITED /
   VERIFICATION_ERROR are statuses, never verdicts. CITATION_NOT_FOUND only after an HTTP 404.
-- Uploaded reports are never written to disk; only DOIs (titles only if P-15) leave the laptop.
+- Uploaded reports are never written to disk; only DOIs and, for references without a DOI, the
+  reliably extracted title leave the laptop (D-054). Never send report or claim text.
 - Later phases call `vericite.pipeline.VeriCitePipeline` (D-046); never re-implement it.
 - Compute mode A: laptop only (RTX 3050, 4 GB). Python 3.11 venv at `.venv/`.
 - No microservices, Kubernetes, Kafka, Celery, agent frameworks, vector DBs,
@@ -58,6 +59,12 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 - Label predictor: `smoke-label`, `train-label`, `evaluate-label` (config:
   configs/label_predictor.json). Label ids only from `LABEL_TO_ID` in vericite/labels.py.
 - Pipeline: `vericite/pipeline.py` `VeriCitePipeline`; `python -m vericite evaluate-pipeline`.
+- Report reading: `vericite/report/extract.py` `extract_upload(filename, bytes)`;
+  `python -m vericite extract <file>`. TXT/MD/DOCX only; PDF excluded (D-049). Never write
+  uploads to disk; never use the uploaded name as a path (D-051).
+- Citation mapping: `vericite/report/mapping.py` `map_citations(document)`;
+  `python -m vericite parse-report <file>`. Match only by the numeric key; never guess (D-053).
+- Never write regex code through shell heredocs (escapes get mangled); use the editor tools.
 - Locked until the final phase (D-005, D-037): official SciFact dev AND HealthVer test.
 - Pretrained weights in checkpoints/pretrained/ are read-only and never overwritten (D-021).
 - Metrics are official SciFact ports (`vericite/evaluation/`); never substitute plain

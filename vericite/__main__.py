@@ -95,10 +95,38 @@ def run_json(module: str, function: str, drop: tuple = (), **kwargs) -> int:
     return 0
 
 
+def extract_report(path: Path, map_citations: bool = False) -> int:
+    """Print a report's extracted blocks (or, with map_citations, its citation mapping) as
+    JSON, or a readable error (exit code 2)."""
+    import json
+
+    from vericite.report.extract import ExtractionError, extract_upload
+    from vericite.report.mapping import map_citations as build_mapping
+
+    # Windows consoles and pipes default to cp1252, which cannot print e.g. Greek letters.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        document = extract_upload(path.name, path.read_bytes())
+    except ExtractionError as error:
+        print(f"{error.code}: {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        print(f"cannot_read: {error}", file=sys.stderr)
+        return 2
+    result = build_mapping(document) if map_citations else document
+    print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vericite")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info", help="show version and settings (health check)")
+    extract_parser = commands.add_parser("extract", help="read a report file (.txt/.md/.docx) and print its text blocks as JSON")
+    extract_parser.add_argument("file", type=Path)
+    parse_parser = commands.add_parser("parse-report", help="map cited sentences to numbered references (no network, no models)")
+    parse_parser.add_argument("file", type=Path)
     commands.add_parser("download", help="download SciFact and HealthVer into data/raw")
     commands.add_parser("prepare", help="validate raw data, split, build examples")
     commands.add_parser("baselines", help="run non-neural baselines + BM25 on the validation split")
@@ -117,6 +145,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "info":
         return show_info()
+    if args.command == "extract":
+        return extract_report(args.file)
+    if args.command == "parse-report":
+        return extract_report(args.file, map_citations=True)
     if args.command == "download":
         return download()
     if args.command == "prepare":

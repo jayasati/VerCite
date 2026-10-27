@@ -1,43 +1,61 @@
-# Next phase prompt — Phase 8: report reading and citation mapping
+# Next phase prompt — Phase 10: paper lookup and abstract retrieval
 
-*Run only after the team approves Phase 7 and answers P-13 (PDF). Not executed automatically.*
+*Run only after the team approves Phase 9. P-15 is answered (D-054). Not executed automatically.*
 
-Read `CLAUDE.md`, `docs/PRODUCT_SPEC.md`, `docs/PROJECT_BRIEF.md`, `docs/PROJECT_STATE.md`,
-`docs/PROJECT_STATE.json`, `docs/DECISIONS.md` (D-040–D-047), `docs/ARCHITECTURE.md` and
-`docs/PHASE_REPORTS/PHASE_07.md`. Inspect `git status`. Do not rely on chat history.
+Read `CLAUDE.md`, `docs/PRODUCT_SPEC.md` (§5–§9), `docs/REPORT_FORMAT_SUPPORT.md`,
+`docs/DECISIONS.md` (D-040–D-054), `docs/ARCHITECTURE.md`, `docs/PROJECT_STATE.md` / `.json`,
+`docs/PHASE_REPORTS/PHASE_07.md` (§5, live API findings) and `PHASE_09.md`. Inspect `git status`.
+Do not rely on chat history.
 
 PRE-FLIGHT GATE
-- Phase 7 APPROVED and P-13 answered in the project state. Otherwise stop.
+- Phase 9 APPROVED in the project state and D-054 recorded. Otherwise stop.
 - No uncommitted user changes your work could overwrite.
+- `python -m vericite parse-report tests/fixtures/reports/sample_report.docx` still gives 7 mapped pairs.
 
 GOAL
-Turn an uploaded report file into a checked mapping of cited sentences to bibliography entries
-— no network, no models.
+For every mapped claim–reference row, identify the cited paper and obtain its abstract — or a
+clear status saying why not. No model inference, no UI.
 
 TASKS
-1. First fix **D1**: `VeriCitePipeline.load` must raise `PipelineLoadError` for any loading
-   failure (e.g. a corrupted `model.safetensors`), with a test.
-2. Typed result-contract dataclasses from PRODUCT_SPEC §7 in a new `vericite/report/` package
-   (only the fields this phase can fill; the rest stay empty/`not_attempted`).
-3. Readers: TXT, Markdown, DOCX (standard library), and PDF only if P-13 approved. Limits and
-   malformed-file errors per PRODUCT_SPEC §3/§6; nothing written to disk.
-4. Paragraph and sentence segmentation with locations; reference-section detection; numbered
-   entry parsing; DOI extraction.
-5. Citation-marker parser: `[1]`, `[1, 2]`, ranges and mixes, expanded only when unambiguous
-   (PRODUCT_SPEC §4); author–year detection → warning + `NEEDS_REVIEW`; markers stripped from
-   the model text.
-6. Mapping with the statuses this phase can decide: `UNCITED`, `NEEDS_REVIEW`
-   (`no_reference_list`, `marker_without_reference`, `ambiguous_marker`,
-   `unsupported_citation_style`, `no_identifier`) and report warnings (`duplicate_reference`, …).
-7. `python -m vericite parse-report <file>` printing the mapping as JSON.
-8. Tests on small hand-made fixture files covering every format and every edge case in
-   PRODUCT_SPEC §4/§6 that needs no network; assert that this code imports neither the network
-   client nor torch.
-9. Do NOT add network lookups (Phase 9), model calls (Phase 10), or any UI (Phase 12). Do not
-   open `annotation/` labels, the SciFact dev split or HealthVer test.
+1. A small Semantic Scholar client over the standard library (`urllib`): `GET
+   /graph/v1/paper/DOI:<doi>?fields=title,abstract,year,externalIds,url`; timeouts; retry with
+   exponential backoff on HTTP 429/5xx (honour `Retry-After`); throttle to well above 1 s per
+   request; optional `SEMANTIC_SCHOLAR_API_KEY` from the environment or `.env` sent as
+   `x-api-key` — never logged, printed or committed. Only DOIs and, per D-054, the reliably
+   extracted title are sent; report text, claims and other references never leave the laptop.
+2. SQLite cache at `<data_dir>/cache/papers.sqlite` (git-ignored): paper metadata and abstracts
+   keyed by normalised DOI/query, with retrieval time; each paper fetched at most once.
+   `python -m vericite clear-cache`. No report text in the cache.
+3. Offline option: an abstracts JSON file keyed by DOI (`--abstracts`) for demos without network.
+4. Statuses (PRODUCT_SPEC §5–§6): `CITATION_NOT_FOUND` **only** after an HTTP 404 "not found";
+   network errors / timeouts / exhausted 429 → `ABSTRACT_UNAVAILABLE` with reason
+   `network_unavailable` / `rate_limited` — never "not found"; paper without abstract →
+   `ABSTRACT_UNAVAILABLE` (`no_abstract_published`); title clearly different from the cited
+   title → `NEEDS_REVIEW` (`title_mismatch`).
+   **Title lookup (D-054, all 12 rules):** only when there is no DOI and Phase 9 set a reliable
+   `title`; request title, DOI, year, authors, abstract, URL; validate candidates locally against
+   the reference (title similarity; year and author names when present); one confident match →
+   resolved; several plausible → `NEEDS_REVIEW` (`ambiguous_match`, candidates listed); only weak
+   → `NEEDS_REVIEW` (`ambiguous_match`); successful search with no candidate →
+   `CITATION_NOT_FOUND`; no DOI and no reliable title → `NEEDS_REVIEW` (`no_identifier`).
+   Define and justify the similarity thresholds with test cases; record them as a decision. Fill `paper`, `retrieval_status` and
+   `abstract_provenance` on each row; split abstracts with `vericite.text.split_sentences`.
+5. Duplicate DOIs and papers cited by many sentences: one lookup, shared result.
+6. `python -m vericite lookup-report <file> [--abstracts f] [--offline]` printing the rows with
+   lookup results as JSON.
+7. Tests with a fake HTTP layer only (no network in tests): 200, 404, 429→200, 429 exhausted,
+   timeout, missing abstract, title mismatch, duplicate DOIs, cache hit, offline file; title
+   search: one confident match, several plausible, only weak, none, no reliable title; a test
+   that only successful "not found" answers lead to `CITATION_NOT_FOUND`; a test that the
+   request contains only the DOI or the title (no report/claim text); the API key never appears
+   in output or logs.
+8. One documented live manual check with a known-good DOI (record the real response status only).
+9. Do NOT call the models (Phase 11), build any UI (Phase 13), or open `annotation/` labels, the
+   SciFact dev split or HealthVer test.
 
 CLOSEOUT
-`docs/PHASE_REPORTS/PHASE_08.md` (what was built, real outputs on fixtures, limitations,
-5 viva Q&A); update TEST_LOG, PROJECT_STATE (.md/.json → COMPLETED_WAITING_FOR_APPROVAL),
-DECISIONS, ARCHITECTURE, README; write but do not run NEXT_PHASE_PROMPT.md for Phase 9.
-Suggest a commit message; do not commit. Stop.
+`docs/PHASE_REPORTS/PHASE_10.md` (what was built, real outputs, live check, limitations, manual
+steps, 5 viva Q&A); update TEST_LOG, PROJECT_STATE (.md/.json → COMPLETED_WAITING_FOR_APPROVAL),
+DECISIONS, ARCHITECTURE, README, `.gitignore` (cache), `.env.example` (empty
+`SEMANTIC_SCHOLAR_API_KEY=`); write but do not run NEXT_PHASE_PROMPT.md for Phase 11. Suggest a
+commit message; do not commit. Stop.

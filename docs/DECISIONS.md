@@ -544,9 +544,102 @@ export · 11 **final held-out evaluation** (SciFact dev, HealthVer test, D-028 s
 evaluation comes before the UI so the science is frozen first. No model training planned.
 Acceptance tests per phase: PHASE_07.md §6.
 
+## D-048 — Phase 7 approved (2026-10-27, team)
+
+## D-049 — PDF stays excluded (2026-10-27, team; resolves P-13)
+- **Chosen:** no `pypdf`; `.pdf` uploads are rejected with a clear message and the documented
+  reason: reading PDF text needs a library that is not among the approved dependencies, and
+  even then page layout (columns, hyphenation, headers) makes citation parsing unreliable.
+  The user is asked to save the report as DOCX, Markdown or TXT instead (ChatGPT exports
+  these). Scanned PDFs / OCR remain out of scope. Supersedes the "if P-13" parts of D-041.
+
+## D-050 — Phase 8 = upload and text extraction + D1 fix; citation mapping moves to Phase 9 (2026-10-27, team Phase 8 prompt)
+- **Context:** D-047 put report reading *and* citation mapping in Phase 8. The team's Phase 8
+  prompt limits it to file upload and text extraction (structured text + preview, no citation
+  parsing, no lookup, no models). The team also chose to include the D1 fix here.
+- **Chosen:** Phase 8 = extraction + D1. Citation and reference mapping becomes Phase 9;
+  the later D-047 phases each move one step (10 paper lookup, 11 engine & export, 12 final
+  held-out evaluation, 13 app, 14 hardening/release) unless the team merges phases later.
+  Recorded here so the shift is not silent.
+
+## D-051 — Extraction design (2026-10-27, Phase 8)
+- `extract_upload(filename, data)` works on bytes in memory: no temporary files, nothing
+  written. The file name is reduced to its last component and used only for the extension and
+  display. DOCX via standard library with a 20 MB uncompressed limit and DOCTYPE rejection.
+- Each block keeps `text` exactly as extracted (only `\r\n` → `\n`) and a `normalized_text`
+  that only collapses whitespace. Markdown syntax is **not** stripped (refines D-041, which said
+  link targets would be removed: stripping `[text](url)` could destroy markers like `[1](…)`).
+- DOCX tables, footnotes and text boxes are skipped with explicit warnings; no page numbers
+  exist for supported formats. No new dependency was added in Phase 8.
+- D1 fixed: `VeriCitePipeline.load` wraps every loading failure in `PipelineLoadError`.
+
+## D-052 — Phase 8 approved (2026-10-27, team)
+- An early demo frontend (Streamlit: report preview + claim/abstract verify) was discussed and
+  chosen in principle, then **stopped by the team before anything was installed or built**.
+  P-14 therefore stays open; no UI work is approved.
+
+## D-053 — Citation and reference mapping rules (2026-10-27, Phase 9)
+- **Markers:** a bracket holding only 1–3 digit numbers with commas and/or one dash per part —
+  `[1]`, `[1, 2]`, `[1-3]`, `[1–3]`, `[1, 3-4]`. So `[2024]`, `[1.2]`, `[n=12]` are not
+  citations, and a bracket glued to a word on both sides (`x[1]=3`) is treated as code.
+  Ranges expand only if start ≤ end, the span is ≤ 20, and (when a numbered list exists) every
+  number is in it; otherwise the whole marker is `NEEDS_REVIEW` / `ambiguous_marker` — never
+  half-expanded.
+- **Sentences:** a citation-aware splitter (the general `vericite/text.py` splitter
+  mis-attributes markers placed after a full stop): `claim [1].` and `claim.[1]` belong to the
+  claim; `claim. [1] Next` is `ambiguous_sentence_attribution` (review), the review row shows both
+  candidate sentences, and the earlier sentence is not called UNCITED.
+- **Matching:** only by the numeric key; one row per (sentence, reference number); repeated
+  numbers in a sentence → one row + `duplicate_marker` warning. Review reasons:
+  `no_reference_list`, `unsupported_reference_format`, `marker_without_reference`,
+  `duplicate_reference_number`, `empty_reference`, `ambiguous_marker`,
+  `ambiguous_sentence_attribution`, `unsupported_citation_style`.
+- **Reference list:** the last heading named References / Reference list / Bibliography /
+  Sources / Works cited / Literature cited (with `#`, `**`, numbering or a colon), or such a first
+  line of a text block; ends at the next heading. Entries `[n]`, `n.`, `n)`; other lines continue
+  the previous entry; raw text kept exactly. DOI found anywhere (balanced parentheses kept,
+  trailing punctuation dropped), normalised to lower case for lookup. Title only when marked by
+  quotes, Markdown italics or "(YYYY). Title." — otherwise `None`.
+- **Status at this stage:** `None` = mapped, waiting for lookup; `NEEDS_REVIEW`; `UNCITED` (a
+  sentence of ≥ 4 words ending in . ! ? with no citation; titles and fragments skipped).
+  A reference **without a DOI stays mapped** here — `no_identifier` is decided by paper lookup
+  (Phase 10), where P-15 (title lookup) applies.
+- **Report warnings:** `no_reference_list`, `unsupported_reference_format`,
+  `unnumbered_reference_lines`, `marker_without_reference`, `duplicate_reference_number`,
+  `empty_reference`, `reference_numbering_gap`, `duplicate_reference` (same DOI twice),
+  `uncited_reference`, `duplicate_marker`, `unsupported_citation_style`,
+  `ambiguous_sentence_attribution`.
+
+## D-054 — Title-based paper lookup when a reference has no DOI (2026-10-27, team; resolves P-15, approved in principle)
+- **Scope:** used only in paper lookup (Phase 10); Phases 8 and 9 are unchanged.
+- **Rules (from the team's decision):**
+  1. DOI lookup always comes first.
+  2. Without a DOI, look up by title **only if** Phase 9 extracted the title reliably
+     (`ReferenceEntry.title` set from quotes, Markdown italics or "(YYYY). Title.").
+  3. Request title, DOI, year, authors, abstract and URL of candidate papers where available.
+  4. Validate each candidate against the reference's own metadata (title similarity, and year
+     and author names when the reference contains them).
+  5. Never accept a weak or ambiguous match automatically.
+  6. Several plausible candidates → `NEEDS_REVIEW` (`ambiguous_match`), candidates listed.
+  7. No reliable title (and no DOI) → `NEEDS_REVIEW` (`no_identifier`).
+  8. Never invent or "repair" titles, DOIs or publication details (no AI guessing).
+  9. Send **only the extracted title** to Semantic Scholar — never report text, claim sentences,
+     other reference entries or the whole reference list. (Year/author checks happen locally.)
+  10. External API use and privacy are documented (PRODUCT_SPEC §8–§9, README).
+  11. Tests use mocked API responses only; the suite never needs the network.
+  12. Failed requests (network error, timeout, HTTP 429/5xx) stay separate from papers that
+      genuinely cannot be found: only a successful "no match" answer can lead to
+      `CITATION_NOT_FOUND`; failures give `ABSTRACT_UNAVAILABLE` (`network_unavailable` /
+      `rate_limited`).
+- **Exact similarity thresholds** for "confident" vs "weak" matches are set and justified in
+  Phase 10 with test cases, and recorded as a decision there.
+- **Privacy consequence:** for references without a DOI, the paper's title (public bibliographic
+  information, not the user's writing) is sent to Semantic Scholar. Supersedes the "titles only if
+  P-15" wording in D-045 and PRODUCT_SPEC.
+
+## D-055 — Phase 9 approved (2026-10-27, team)
+
 ## Pending decisions (need team approval; not decided)
-- P-13 Add `pypdf` to support selectable-text PDF? Without it, PDF stays excluded.
 - P-14 Use Streamlit for the app (new dependency)? Recommended over FastAPI + HTML page.
-- P-15 Look up references without a DOI by title (sends public paper titles, never report text)?
 - P-16 Second abstract source (e.g. PubMed) when Semantic Scholar has none? Optional.
 - P-17 Let the user choose the right paper among candidates in the app? Optional (Phase 12).

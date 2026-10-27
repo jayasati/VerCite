@@ -12,7 +12,7 @@ why it could not check it. It runs from this repository with one documented comm
 no connection to any other project, assistant, database or plugin (D-004, D-040).
 
 ## 2. The user journey (plain language)
-1. **Upload** a report file (TXT, Markdown, DOCX; PDF only if P-13 is approved).
+1. **Upload** a report file (TXT, Markdown, DOCX; PDF excluded, D-049).
 2. **Preview** the extracted text, so the user can see VeriCite read the file correctly.
 3. **Inspect the mapping**: each cited sentence, its citation marker (e.g. `[2]`), and the
    bibliography entry it points to. Problems (marker with no reference, author–year style,
@@ -28,12 +28,13 @@ no connection to any other project, assistant, database or plugin (D-004, D-040)
 | Format | Status | How |
 |---|---|---|
 | `.txt` | **Supported** | read as UTF-8 (fallback: UTF-8 with replacement; warning shown) |
-| `.md` | **Supported** | read as text; Markdown kept as-is except link targets (`[text](url)` → `text`) |
+| `.md`, `.markdown` | **Supported** | read as text; `#` headings recognised; Markdown syntax kept exactly as written (D-051) |
 | `.docx` | **Supported** | standard library (`zipfile` + XML): body paragraphs in order. Tables, footnotes, endnotes, comments, text boxes are **not read** (warning when present) |
-| `.pdf` (selectable text) | **Excluded with current dependencies** — supportable with `pypdf` if **P-13** is approved; then best-effort, page numbers kept, preview mandatory |
+| `.pdf` (selectable text) | **Excluded** (D-049): rejected with `pdf_not_supported` and advice to save as DOCX/MD/TXT |
 | Scanned PDF / images | **Unsupported** — no OCR. A PDF with no extractable text gets a clear error |
 | `.doc`, `.odt`, `.rtf`, `.html`, others | **Unsupported** — rejected with a message |
 Limits: one file per check; file ≤ 5 MB; text ≤ 200,000 characters (larger → error).
+Implemented in Phase 8 — exact behaviour, error codes and schema: `docs/REPORT_FORMAT_SUPPORT.md`.
 
 ## 4. Supported citation style (D-042)
 Numeric brackets with a numbered reference list:
@@ -48,8 +49,10 @@ Numeric brackets with a numbered reference list:
   citations, `[1a]`. Detected author–year patterns produce a report warning
   `unsupported_citation_style` and the affected sentences get `NEEDS_REVIEW`; nothing is
   mapped by guessing.
-- A marker belongs to the **sentence** that contains it. Markers are removed from the
-  sentence before it is given to the model (SciFact claims contain no markers).
+- A marker belongs to the **sentence** that contains it, including `claim.[1]` (glued to the
+  full stop). A marker standing between sentences (`claim. [1] Next`) is not guessed:
+  `NEEDS_REVIEW` / `ambiguous_sentence_attribution`. Markers are removed from the sentence
+  before it is given to the model (SciFact claims contain no markers). Exact rules: D-053.
 
 ## 5. Verdicts vs statuses (D-043) — never conflated
 - **Verdict** (only when the model actually ran): `SUPPORTS`, `CONTRADICTS`, `NEI`.
@@ -59,7 +62,7 @@ Numeric brackets with a numbered reference list:
 | Status | Meaning | Has a verdict? |
 |---|---|---|
 | `VERIFIED` | the model ran on the paper's abstract | yes |
-| `CITATION_NOT_FOUND` | the lookup service answered "not found" (HTTP 404) for the DOI — and for the title, if P-15 is approved. Shown as **"could not be found — possibly fabricated, please check"**; VeriCite never asserts fabrication, because a 404 can also mean the service does not index that paper | no |
+| `CITATION_NOT_FOUND` | the lookup service answered "not found" (HTTP 404) for the DOI, or a successful title search returned no candidate at all (D-054). Shown as **"could not be found — possibly fabricated, please check"**; VeriCite never asserts fabrication, because a 404 can also mean the service does not index that paper | no |
 | `ABSTRACT_UNAVAILABLE` | the paper was identified but no abstract could be obtained (none published, or network unavailable — see reason) | no |
 | `NEEDS_REVIEW` | VeriCite could not map or identify safely (see reason) — a human must decide | no |
 | `UNCITED` | a sentence with no citation marker; listed, never judged | no |
@@ -77,10 +80,13 @@ Mapping to the D-028 labelling guide: `NO_ABSTRACT` ≙ `ABSTRACT_UNAVAILABLE`;
 |---|---|
 | No reference list found | report warning `no_reference_list`; every cited sentence `NEEDS_REVIEW` (`no_reference_list`) |
 | Marker with no matching entry (e.g. `[7]`, list ends at 5) | that pair `NEEDS_REVIEW` (`marker_without_reference`) |
-| Entry with no DOI | `NEEDS_REVIEW` (`no_identifier`) — or title lookup if **P-15** is approved |
+| Two entries with the same number / an empty entry | `NEEDS_REVIEW` (`duplicate_reference_number` / `empty_reference`) |
+| Reference section present but not numbered | `NEEDS_REVIEW` (`unsupported_reference_format`) for every marker |
+| Marker between two sentences | `NEEDS_REVIEW` (`ambiguous_sentence_attribution`), both sentences shown |
+| Entry with no DOI | mapped in Phase 9; at paper lookup (Phase 10): title lookup if the title was reliably extracted (D-054), else `NEEDS_REVIEW` (`no_identifier`) |
 | Entry with neither DOI nor usable title | `NEEDS_REVIEW` (`no_identifier`) |
 | Duplicate references (same DOI or same normalised title under two numbers) | both kept and checked; report warning `duplicate_reference`; abstract fetched once |
-| Ambiguous lookup (title search returns several close matches / none close enough) | `NEEDS_REVIEW` (`ambiguous_match`), candidates listed; never auto-picked |
+| Ambiguous lookup (title search returns several plausible matches, or only weak ones) | `NEEDS_REVIEW` (`ambiguous_match`), candidates listed; never auto-picked (D-054) |
 | DOI resolves but the paper's title clearly differs from the cited title | `NEEDS_REVIEW` (`title_mismatch`) |
 | Paper found, abstract missing | `ABSTRACT_UNAVAILABLE` (`no_abstract_published`) |
 | Network unavailable / service error / rate-limited (HTTP 429 after retries) | `ABSTRACT_UNAVAILABLE` (`network_unavailable` or `rate_limited`); cached papers still work; retry offered |
@@ -158,8 +164,9 @@ run without the network. A second source (e.g. PubMed for biomedical papers) is 
 - **The uploaded report is never written to disk by VeriCite.** It is held in memory for
   the session only; closing the session discards it. Results are kept in memory until the
   user exports them; exports go to the user's download, nowhere else.
-- **What leaves the laptop:** only DOIs (and, if **P-15** is approved, bibliography titles —
-  public paper titles, not report text) to Semantic Scholar. **Report sentences never leave
+- **What leaves the laptop:** only DOIs, and — for references without a DOI — the reliably
+  extracted paper **title** (D-054; public bibliographic information, not report text) to
+  Semantic Scholar. **Report sentences never leave
   the laptop** (the D-018 `--search` stretch, which would send them, stays out of the MVP).
 - **Cache:** one SQLite file `<data_dir>/cache/papers.sqlite` (`VERICITE_DATA_DIR`,
   default `data/`), git-ignored, holding only paper metadata and abstracts keyed by DOI or

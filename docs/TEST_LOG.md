@@ -283,3 +283,28 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | — | `pip list`; `pip index versions` | no UI/document library installed; available: streamlit 1.66.1, fastapi 0.162.0, uvicorn 0.54.0, python-multipart 0.0.32, pypdf 6.21.2, python-docx 1.2.0; stdlib `zipfile`+XML extracted DOCX paragraphs from an in-memory test file |
 | 76 | `git diff --stat ddc09b8.. -- vericite tests configs scripts` | empty — no application code changed in Phase 7 |
 | 77 | Semantic Scholar with the team's key from `.env` (`SEMANTIC_SCHOLAR_API_KEY`, 44 characters; value never printed), `x-api-key` header, 1.1 s between requests | 200, **429**, 200, then **429** for the made-up DOI → key accepted, still rate-limited at ~1 request/s. `.env` is git-ignored and was never committed |
+
+## 2026-10-27 — Phase 8 (upload and text extraction, D1 fix)
+
+| # | Command | Result |
+|---|---|---|
+| 78 | `pytest tests/test_pipeline.py` with the D1 fix; same test against the previous `pipeline.py` (git stash) | 15 passed; on the old code the new test fails with `SafetensorError: Error while deserializing header: header too large` |
+| 79 | `python -B tests/fixtures/reports/build_fixtures.py` twice; `sha256sum -c` | `sample_report.docx: OK` (byte-identical rebuild); DOCX 2,185 B, PDFs 608 B and 568 B |
+| 80 | `python -m vericite extract` on the three fixtures | TXT 5 blocks, MD 5 blocks (2 headings), DOCX 9 blocks (3 headings) with warnings `docx_footnotes_skipped`, `docx_tables_skipped`; all markers and DOIs unchanged |
+| 81 | `python -m vericite extract greek.txt` (`TNF-α … 5 μg [1].`) via a pipe | **before fix:** exit 1, `UnicodeEncodeError: 'charmap' codec can't encode character '\u03b1'`; **after** UTF-8 output: exit 0, text correct |
+| 82 | `pytest tests/test_extract.py` | 37 passed in 0.62s |
+| 83 | `python -m vericite extract` on `sample_scanned_like.pdf` / a `.rtf` | exit 2, `pdf_not_supported: …` / `unsupported_format: …`, no traceback |
+| 84 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest`; `vericite info` | **156 passed** in 11.88s; heavy ML modules loaded: none |
+
+## 2026-10-27 — Phase 9 (citation and reference mapping)
+
+| # | Command | Result |
+|---|---|---|
+| 85 | `split_sentences` on `claim [1]. …`, `claim.[1] …`, `claim. [1] …` | 1st correct; 2nd merged both claims into one sentence; 3rd moved `[1]` into the next sentence → a citation-aware splitter was needed (D-053) |
+| 86 | `map_citations` on the Phase 8 fixtures | TXT and DOCX: 7 mapped pairs, DOIs normalised (`FAKE.0004` → `fake.0004`); MD (references 1–2 only): 2 mapped, `[2, 3]`→3 and `[4]` `marker_without_reference`, `[1-3]` `ambiguous_marker` |
+| 87 | 7 scenario fixtures in `tests/fixtures/citations/` | first run showed one flaw: in `A. [1] B [2].` sentence A was marked UNCITED and the review row showed only B → fixed (both sentences shown, A not called uncited) |
+| 88 | `pytest tests/test_citation_mapping.py` | 44 passed in 0.87s |
+| 89 | mutation: `MAX_RANGE_SPAN` 20 → 50 | **not caught** (the 1–30 case was already caught by the missing-number rule) → added `test_range_span_limit_applies_even_when_every_reference_exists`; re-run: caught (1 failed); restored |
+| 90 | mutation: ignore markers glued to a full stop | caught (2 failed); restored, `__pycache__` cleared, `python -B` |
+| 91 | `python -m vericite parse-report tests/fixtures/reports/sample_report.txt` | 7 mapped, 1 uncited, 0 review, no warnings; worked example in PHASE_09.md |
+| 92 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest` | **201 passed** in 28.7–34.6s (was 11.9s: `--durations` shows the new tests take ≤ 0.4s; the time is PyTorch import/startup and machine load, not Phase 9 code) |

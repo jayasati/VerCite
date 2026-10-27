@@ -64,13 +64,15 @@ class VeriCitePipeline:
 
     @classmethod
     def load(cls, selector_dir: Path, label_dir: Path, device="cpu") -> "VeriCitePipeline":
+        # Any failure (missing files, corrupted weights, bad metadata, device problems) is
+        # reported as PipelineLoadError naming the model; the original error is chained.
         try:
             selector = EvidenceSelector.load(selector_dir, device=device)
-        except (OSError, ValueError, KeyError) as error:
+        except Exception as error:
             raise PipelineLoadError(f"cannot load rationale selector from {selector_dir}: {error}") from error
         try:
             label_predictor = LabelPredictor.load(label_dir, device=device)
-        except (OSError, ValueError, KeyError) as error:
+        except Exception as error:
             raise PipelineLoadError(f"cannot load label predictor from {label_dir}: {error}") from error
         return cls(selector, label_predictor)
 

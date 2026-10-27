@@ -14,6 +14,7 @@ from vericite.data.examples import evidence_size_weights, label_examples, ration
 from vericite.data.healthver import load_healthver
 from vericite.data.scifact import load_claims, load_corpus, read_jsonl
 from vericite.data.split import check_no_leakage, split_train_validation
+from vericite.labels import NOT_ENOUGH_INFO
 
 VALIDATION_FRACTION = 0.2
 
@@ -92,3 +93,32 @@ def prepare(settings: Settings) -> dict:
 
     (out / "stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
     return stats
+
+
+HARD_NEI_FILE = "train_label_hard_nei.jsonl"
+
+
+def build_hard_nei(settings: Settings) -> dict:
+    """Write train_label_hard_nei.jsonl: our TRAIN split only, NEI evidence = the claim's most
+    similar abstract sentences (D-035). Validation files and the original train file are not touched."""
+    scifact = settings.data_dir / "raw" / "scifact" / "data"
+    out = settings.data_dir / "processed" / "scifact"
+    corpus = load_corpus(scifact / "corpus.jsonl")
+    train_ids = set(json.loads((out / "split.json").read_text(encoding="utf-8"))["train_claim_ids"])
+    train = [c for c in load_claims(scifact / "claims_train.jsonl", corpus) if c.id in train_ids]
+
+    examples = label_examples(train, corpus, settings.seed, evidence_size_weights(train), nei_strategy="hard")
+    if any(not example["evidence_indices"] for example in examples):
+        raise AssertionError("a hard-NEI example has empty evidence")
+    write_jsonl(out / HARD_NEI_FILE, examples)
+
+    random_nei = {(e["claim_id"], e["doc_id"]): e["evidence_indices"]
+                  for e in read_jsonl(out / "train_label.jsonl") if e["label"] == NOT_ENOUGH_INFO}
+    hard_nei = [e for e in examples if e["label"] == NOT_ENOUGH_INFO]
+    return {
+        "file": str(out / HARD_NEI_FILE), "claims": len(train), "examples": len(examples),
+        "labels": dict(Counter(e["label"] for e in examples)),
+        "nei_sizes": dict(sorted(Counter(len(e["evidence_indices"]) for e in hard_nei).items())),
+        "nei_same_sentences_as_random_version": sum(random_nei[(e["claim_id"], e["doc_id"])] == e["evidence_indices"] for e in hard_nei),
+        "empty_evidence": 0,
+    }

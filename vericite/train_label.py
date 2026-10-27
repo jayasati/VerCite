@@ -89,10 +89,10 @@ def evaluate(model, tokenizer, inputs: list[dict], config, device) -> dict:
             "probabilities": rows, "predicted": predicted}
 
 
-def load_data(settings: Settings):
+def load_data(settings: Settings, train_file: str = "train_label.jsonl"):
     processed = settings.data_dir / "processed" / "scifact"
     corpus = load_corpus(settings.data_dir / "raw" / "scifact" / "data" / "corpus.jsonl")
-    train_examples = read_jsonl(processed / "train_label.jsonl")
+    train_examples = read_jsonl(processed / train_file)
     check_training_examples(train_examples)
     validation_inputs = oracle_label_inputs(read_jsonl(processed / "validation_label.jsonl"), corpus)
     return train_examples, validation_inputs, corpus
@@ -114,7 +114,7 @@ def train(settings: Settings, config_path: Path = DEFAULT_CONFIG) -> dict:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     set_seed(config["seed"])
-    train_examples, validation_inputs, _ = load_data(settings)
+    train_examples, validation_inputs, _ = load_data(settings, config.get("train_file", "train_label.jsonl"))
     model, tokenizer, model_info = prepare_model(fetch_pretrained(settings), config, device)
     loss_fn = make_loss(config, device)
     loader = make_loader(train_examples, tokenizer, config, shuffle=True, seed=config["seed"])

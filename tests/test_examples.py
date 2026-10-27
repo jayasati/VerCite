@@ -5,6 +5,7 @@ import pytest
 
 from vericite.data.examples import (
     evidence_size_weights,
+    hard_nei_sentences,
     label_examples,
     rationale_examples,
     sample_nei_sentences,
@@ -101,3 +102,33 @@ def test_nei_size_never_exceeds_abstract_length():
     rng = random.Random(0)
 
     assert all(sample_nei_sentences(1, rng, {1: 1, 2: 0, 3: 50}) == [0] for _ in range(100))
+
+
+# --- hard NEI (P-12, D-035) --------------------------------------------------------
+
+def test_hard_nei_picks_the_claim_most_similar_sentences_in_reading_order():
+    sentences = ("We surveyed nurses.", "Shift work raised blood pressure.", "Weather was mild.", "Blood pressure was measured daily.")
+
+    assert hard_nei_sentences("shift work and blood pressure", sentences, 2) == [1, 3]
+    assert hard_nei_sentences("shift work and blood pressure", sentences, 1) == [1]
+
+
+def test_hard_nei_is_never_empty_even_without_shared_words():
+    assert hard_nei_sentences("quantum chromodynamics", ("a b", "c d", "e f"), 2) == [0, 1]
+
+
+def test_hard_strategy_changes_only_nei_examples(data):
+    claims, corpus = data
+    random_version = label_examples(claims, corpus, 0, ALL_SIZES)
+    hard_version = label_examples(claims, corpus, 0, ALL_SIZES, nei_strategy="hard")
+
+    assert [e for e in hard_version if e["label"] != NOT_ENOUGH_INFO] == [e for e in random_version if e["label"] != NOT_ENOUGH_INFO]
+    for example in (e for e in hard_version if e["label"] == NOT_ENOUGH_INFO):
+        assert 1 <= len(example["evidence_indices"]) <= 3 and example["evidence"].strip()
+        assert example["nei_strategy"] == "hard"
+
+
+def test_unknown_nei_strategy_is_rejected(data):
+    claims, corpus = data
+    with pytest.raises(ValueError, match="unknown NEI strategy"):
+        label_examples(claims, corpus, 0, ALL_SIZES, nei_strategy="clever")

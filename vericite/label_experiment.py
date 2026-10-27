@@ -66,10 +66,11 @@ def pipeline_rows(inputs: list[dict], predicted: list[str], rationale_rows: list
     return [rows[claim_id] for claim_id in claim_ids]
 
 
-def run_label_evaluation(settings: Settings) -> dict:
+def run_label_evaluation(settings: Settings, label_model: str = LABEL_MODEL,
+                         name: str = "phase5_label_evaluation_seed42") -> dict:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     max_length = load_config(Path(__file__).resolve().parent.parent / "configs" / "label_predictor.json")["max_length"]
-    out = settings.reports_dir / "experiments" / "phase5_label_evaluation_seed42"
+    out = settings.reports_dir / "experiments" / name
     out.mkdir(parents=True, exist_ok=True)
 
     _, gold_inputs, corpus = load_data(settings)
@@ -90,7 +91,7 @@ def run_label_evaluation(settings: Settings) -> dict:
     use_canonical_names(nli)  # checks the NLI order matches LABEL_TO_ID; renames only
     before = weights_fingerprint(nli)
     models["nli_transfer"] = (nli.to(device), AutoTokenizer.from_pretrained(pretrained_dir))
-    finetuned_dir = settings.checkpoint_dir / "finetuned" / LABEL_MODEL
+    finetuned_dir = settings.checkpoint_dir / "finetuned" / label_model
     models["fine_tuned"] = (AutoModelForSequenceClassification.from_pretrained(finetuned_dir, dtype=torch.float32).to(device),
                             AutoTokenizer.from_pretrained(finetuned_dir))
 

@@ -1,0 +1,33 @@
+{
+  "experiment_name": "phase5b_label_predictor_hard_nei_seed42",
+  "seed": 42,
+  "pretrained": {
+    "name": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+    "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb"
+  },
+  "max_length": 256,
+  "precision": "fp32",
+  "freeze_embeddings": true,
+  "gradient_checkpointing": true,
+  "batch_size": 8,
+  "gradient_accumulation_steps": 2,
+  "learning_rate": 2e-05,
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.1,
+  "max_grad_norm": 1.0,
+  "epochs": 5,
+  "class_weights": null,
+  "eval_batch_size": 16,
+  "log_every_steps": 10,
+  "notes": {
+    "max_length": "D-022 shared limit; 0 of 1,049 train and 0 of 263 validation label examples exceed it (measured in Phase 4)",
+    "head": "pretrained 3-way NLI head kept (D-022); ids in vericite/labels.py LABEL_TO_ID",
+    "class_weights": "none: train labels SUPPORTS 481 / CONTRADICTS 286 / NEI 282 (max ratio 1.7:1); revisit only if validation per-class F1 justifies it, by team decision",
+    "epochs": "1,049 examples = 66 optimiser steps per epoch; best epoch chosen by validation macro-F1 (gold-evidence mode, 187 claim-abstract pairs)",
+    "same_as_model_1": "precision, frozen embeddings, gradient checkpointing, batch, learning rate, schedule",
+    "train_file": "P-12 / D-035: NEI evidence = the claim's most similar sentences (BM25) of the NEI abstract; train split only; everything else as phase5_label_predictor_seed42",
+    "eval_batch_size": "16 instead of 32 (D-032 memory note); changes memory, not the training",
+    "keep_rule": "replaces the current label predictor only if validation pipeline abstract_rationalized F1 > 0.732 (tie keeps current); both reported"
+  },
+  "train_file": "train_label_hard_nei.jsonl"
+}

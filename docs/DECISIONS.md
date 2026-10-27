@@ -423,11 +423,35 @@ an entry; add a new one that supersedes it.
 
 ## D-034 — Phase 5 approved; commit before the P-12 run (2026-10-27, team)
 
+## D-035 — P-12: one label-predictor run with "hard NEI" (2026-10-27, team chose "P-12 only"; recorded BEFORE the run)
+- **Change (only this):** in OUR TRAIN split, each NEI example's evidence = the k sentences of
+  its NEI abstract most similar to the claim (BM25 within the abstract, ties by position),
+  in reading order; k drawn with the D-015 odds; never empty. File
+  `train_label_hard_nei.jsonl` (`python -m vericite build-hard-nei`): 1,049 examples,
+  481 / 286 / 282; NEI sizes 258 / 17 / 7; 244 of 282 NEI examples differ from the random
+  version. All Phase 2 files unchanged (byte-identical, re-checked).
+- **Unchanged:** validation data, hyper-parameters, seed, epoch selection by gold-mode
+  macro-F1 (`configs/label_predictor_hard_nei.json` differs from the Phase 5 config only in
+  experiment name, training file, and validation batch 16 per D-032).
+- **Keep rule:** the new model replaces the current label predictor only if its validation
+  **pipeline abstract-rationalized F1** (same selector, same 187 pairs) is **higher than 0.732**;
+  a tie keeps the current one. Both models' full results are reported either way.
+- **Honesty note:** comparing two models on validation and keeping the better adds a little
+  more optimism; the held-out dev split, used once in Phase 7, gives the unbiased number.
+
+## D-036 — P-12 result: keep the current label predictor (2026-10-27, by the D-035 rule)
+- **Hard-NEI run** (`phase5b_label_predictor_hard_nei_seed42`, 4.86 min, best epoch 4,
+  peak 3,014 MiB): validation pipeline abstract-rationalized F1 **0.707 < 0.732** → by the
+  pre-declared rule the current model `phase5_label_predictor_seed42` stays.
+- **Why it lost (trade-off):** hard-NEI cases wrongly given a verdict 13 → 10 of 16
+  (better), but real SUPPORTS/CONTRADICTS called NEI rose 5 → 11 of 102 with selected
+  evidence and 5 → 20 of 114 with gold evidence (much worse): the model became
+  over-cautious. Gold-mode macro-F1 0.866 → 0.818; selected-mode 0.799 → 0.776.
+- **Kept for the record:** its checkpoint (746 MB) and both evaluation folders; the NLI-transfer
+  results were identical in both evaluations (same inputs and protocol confirmed).
+- **Consequence:** hard NEI remains a reported limitation. A milder variant (e.g. mixing
+  random and hard NEI) would be a new experiment and a new decision; not planned.
+
 ## Pending decisions (need team approval; not decided)
-- P-12 "Hard NEI" for the label predictor: train NEI examples on plausible-but-insufficient
-  sentences (e.g. the most claim-similar sentences of NEI abstracts, chosen by TF-IDF or BM25
-  on TRAINING claims only) instead of, or besides, random ones. Would be a new label run
-  (~5 min) evaluated on validation only. Options: (a) leave as is and report the weakness;
-  (b) one additional run with hard NEI, keep whichever validation shows better, report both.
 - P-5 Demonstration interface: the command-line tools are settled (D-017); still open
   is whether to also add a minimal local web page. Decide before Phase 6.

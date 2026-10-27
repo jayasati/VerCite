@@ -6,6 +6,7 @@ the version and resolved settings and confirms no heavy ML library was imported.
 
 import argparse
 import sys
+from pathlib import Path
 
 from vericite import __version__
 from vericite.config import load_settings
@@ -85,11 +86,11 @@ def train_rationale() -> int:
     return 0
 
 
-def run_json(module: str, function: str, drop: tuple = ()) -> int:
+def run_json(module: str, function: str, drop: tuple = (), **kwargs) -> int:
     import importlib
     import json
 
-    result = getattr(importlib.import_module(module), function)(load_settings())
+    result = getattr(importlib.import_module(module), function)(load_settings(), **kwargs)
     print(json.dumps({k: v for k, v in result.items() if k not in drop}, indent=2))
     return 0
 
@@ -103,9 +104,13 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("baselines", help="run non-neural baselines + BM25 on the validation split")
     commands.add_parser("gate", help="measure GPU memory/speed for the rationale selector (D-003); keeps no weights")
     commands.add_parser("smoke-rationale", help="tiny end-to-end check of the rationale selector; keeps no weights")
+    commands.add_parser("build-hard-nei", help="write train_label_hard_nei.jsonl (train split only, D-035)")
     commands.add_parser("smoke-label", help="tiny end-to-end check of the label predictor; keeps no weights")
-    commands.add_parser("train-label", help="train the label predictor (validation split only)")
-    commands.add_parser("evaluate-label", help="Phase 5 comparison: gold vs selected evidence, NLI-transfer vs fine-tuned")
+    train_label = commands.add_parser("train-label", help="train the label predictor (validation split only)")
+    train_label.add_argument("--config", type=Path, help="default: configs/label_predictor.json")
+    evaluate_label = commands.add_parser("evaluate-label", help="Phase 5 comparison: gold vs selected evidence, NLI-transfer vs fine-tuned")
+    evaluate_label.add_argument("--label-model", help="folder name under checkpoints/finetuned/")
+    evaluate_label.add_argument("--name", help="output folder name under reports/generated/experiments/")
     commands.add_parser("train-rationale", help="train the rationale selector (validation split only)")
 
     args = parser.parse_args(argv)
@@ -121,12 +126,15 @@ def main(argv: list[str] | None = None) -> int:
         return gate()
     if args.command == "smoke-rationale":
         return smoke()
+    if args.command == "build-hard-nei":
+        return run_json("vericite.data.prepare", "build_hard_nei")
     if args.command == "smoke-label":
         return run_json("vericite.train_label", "smoke")
     if args.command == "train-label":
-        return run_json("vericite.train_label", "train")
+        return run_json("vericite.train_label", "train", **({"config_path": args.config} if args.config else {}))
     if args.command == "evaluate-label":
-        return run_json("vericite.label_experiment", "run_label_evaluation")
+        options = {"label_model": args.label_model, "name": args.name}
+        return run_json("vericite.label_experiment", "run_label_evaluation", **{k: v for k, v in options.items() if v})
     if args.command == "train-rationale":
         return train_rationale()
     return 1

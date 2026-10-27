@@ -62,7 +62,11 @@
     "vericite/models/__init__.py",
     "vericite/models/pretrained.py",
     "vericite/models/rationale.py",
-    "vericite/models/label.py"
+    "vericite/models/label.py",
+    "vericite/data/examples.py",
+    "vericite/data/prepare.py",
+    "configs/label_predictor_hard_nei.json",
+    "tests/test_examples.py"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -200,6 +204,12 @@
       "phase": 5,
       "command": "python -B -m pytest (CPU, after D-033)",
       "result": "96 passed in 11.19s"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 5,
+      "command": "P-12 hard-NEI train + evaluate",
+      "result": "pipeline 0.707 < 0.732; current model kept"
     }
   ],
   "actual_results": {
@@ -390,6 +400,20 @@
         "hard_nei_errors": "13 of 16"
       },
       "memory_peak_mib": 3662
+    },
+    "phase5b_hard_nei_validation": {
+      "note": "P-12 run; same validation pairs and selector; NOT kept (D-036)",
+      "checkpoint_dir": "checkpoints/finetuned/phase5b_label_predictor_hard_nei_seed42",
+      "best_epoch": 4,
+      "training_minutes": 4.86,
+      "gold_macro_f1": 0.818,
+      "selected_macro_f1": 0.776,
+      "pipeline_abstract_rationalized_f1": 0.707,
+      "hard_nei_errors": "10 of 16 (current 13)",
+      "real_evidence_called_nei": {
+        "selected": "11 of 102 (current 5)",
+        "gold": "20 of 114 (current 5)"
+      }
     }
   },
   "blockers": [],
@@ -430,14 +454,15 @@
     "D-031",
     "D-032",
     "D-033",
-    "D-034"
+    "D-034",
+    "D-035",
+    "D-036"
   ],
   "pending_decisions": [
     "P-5 demo web page (decide before Phase 6)",
-    "P-12 hard-NEI training for the label predictor: (a) leave and report, (b) one extra run",
     "Optional: one more selector run (2 epochs, schedule completed)"
   ],
-  "git_commit_if_any": "Phase 5 committed after this update; 0782156 (Phase 4, incomplete: lacks vericite/models, D-033) and earlier",
+  "git_commit_if_any": "25efb2c (Phase 5, complete repository); 0782156 (Phase 4, lacks vericite/models, D-033) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
@@ -485,5 +510,6 @@
     "Build the real-report evaluation set per annotation/GUIDE.md and commit it before Phase 7 (D-028)",
     "Run README setup in PowerShell",
     "Set up a private Git remote / back up checkpoints"
-  ]
+  ],
+  "label_predictor_in_use": "checkpoints/finetuned/phase5_label_predictor_seed42"
 }

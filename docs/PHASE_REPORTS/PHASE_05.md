@@ -118,6 +118,22 @@ Fine-tuning taught the model SciFact's looser notion of support (68/79). The rev
 holds: NLI "neutral" includes merely topical sentences, while SciFact NEI is about whether
 the abstract establishes the claim — the hard-NEI errors above sit exactly on this border.
 
+## Addendum — P-12 hard-NEI run (D-035, D-036)
+The team chose one extra label run. Only the NEI training evidence changed: the claim's most
+similar sentences (BM25) of each NEI abstract instead of random ones (train split only). Keep
+rule fixed before the run: replace the model only if pipeline abstract-rationalized F1 > 0.732.
+
+| Validation (same 187 pairs, same selector) | Current (random NEI) | Hard NEI |
+|---|---|---|
+| Gold evidence macro-F1 | **0.866** | 0.818 |
+| Selected evidence macro-F1 | **0.799** | 0.776 |
+| Pipeline abstract-rationalized F1 | **0.732** | 0.707 |
+| Hard-NEI cases wrongly given a verdict (of 16) | 13 | **10** |
+| Real SUPPORTS/CONTRADICTS called NEI (selected / gold) | **5 / 5** | 11 / 20 |
+
+**Result: the current model stays.** Hard-NEI training fixed 3 hard cases but made the model
+over-cautious, rejecting real evidence. Hard NEI remains a stated limitation.
+
 ## Problems recorded (not hidden)
 1. **Memory near the limit:** peak 3,662 MiB during validation (batches of 32 long inputs),
    24 MiB under D-003's 3,686 MiB. Training batches peaked lower. Recommendation for any
@@ -141,7 +157,7 @@ the abstract establishes the claim — the hard-NEI errors above sit exactly on 
 | `reports/generated/experiments/phase5_label_predictor_seed42/` (config, train log, metrics, gold-mode predictions) | small |
 | `reports/generated/experiments/phase5_label_evaluation_seed42/` (both modes, both models, pipeline, per-pair predictions) | small |
 
-## Tests (96 total, CPU)
+## Tests (100 total, CPU)
 `tests/test_label_model.py` (17): mapping is one-to-one over exactly three labels; matches
 the pretrained NLI order; swapped order rejected; real downloaded config checked;
 evidence-then-claim input; truncation keeps the claim; empty evidence and > 3 sentences

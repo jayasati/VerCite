@@ -53,15 +53,34 @@ def evidence_size_weights(claims: list[Claim]) -> dict[int, int]:
     return weights
 
 
+def draw_nei_size(sentence_count: int, rng: random.Random, size_weights: dict[int, int]) -> int:
+    """How many sentences an NEI example gets: 1-3, odds = gold evidence lengths (D-015)."""
+    if sentence_count < 1:
+        raise ValueError("cannot sample evidence from an abstract with no sentences")
+    sizes = [size for size in size_weights if size <= sentence_count]
+    return rng.choices(sizes, weights=[size_weights[size] for size in sizes])[0]
+
+
 def sample_nei_sentences(
     sentence_count: int, rng: random.Random, size_weights: dict[int, int]
 ) -> list[int]:
     """Pick 1-3 distinct sentence indices, in reading order. Never empty."""
-    if sentence_count < 1:
-        raise ValueError("cannot sample evidence from an abstract with no sentences")
-    sizes = [size for size in size_weights if size <= sentence_count]
-    k = rng.choices(sizes, weights=[size_weights[size] for size in sizes])[0]
+    k = draw_nei_size(sentence_count, rng, size_weights)
     return sorted(rng.sample(range(sentence_count), k))
+
+
+def hard_nei_sentences(claim: str, sentences: tuple[str, ...], k: int) -> list[int]:
+    """The k sentences of the abstract most similar to the claim (BM25), in reading order.
+
+    These look like evidence but, for an NEI abstract, do not establish the claim — the
+    "hard NEI" case (P-12, D-035). Sentences sharing no word with the claim score 0;
+    ties are broken by position, so the result is deterministic and never empty.
+    """
+    from vericite.retrieval.bm25 import BM25
+
+    scores = BM25(dict(enumerate(sentences))).scores(claim)
+    ranked = sorted(range(len(sentences)), key=lambda i: (-scores.get(i, 0.0), i))
+    return sorted(ranked[:k])
 
 
 def label_examples(
@@ -69,13 +88,19 @@ def label_examples(
     corpus: dict[int, Abstract],
     seed: int,
     nei_size_weights: dict[int, int],
+    nei_strategy: str = "random",
 ) -> list[dict]:
+    """`nei_strategy`: "random" (Phase 2 rule) or "hard" (claim-similar sentences, D-035)."""
+    if nei_strategy not in ("random", "hard"):
+        raise ValueError(f"unknown NEI strategy {nei_strategy!r}")
     rng = random.Random(seed)
     examples = []
     for claim in claims:
         for doc in claim.cited_docs:
             sentences = corpus[doc.doc_id].sentences
-            if doc.label == NOT_ENOUGH_INFO:
+            if doc.label == NOT_ENOUGH_INFO and nei_strategy == "hard":
+                index_sets = [hard_nei_sentences(claim.text, sentences, draw_nei_size(len(sentences), rng, nei_size_weights))]
+            elif doc.label == NOT_ENOUGH_INFO:
                 index_sets = [sample_nei_sentences(len(sentences), rng, nei_size_weights)]
             else:
                 index_sets = [list(evidence_set) for evidence_set in doc.evidence_sets]
@@ -89,6 +114,7 @@ def label_examples(
                         "evidence": " ".join(sentences[i] for i in indices),
                         "label": doc.label,
                         "evidence_is_sampled": doc.label == NOT_ENOUGH_INFO,
+                        **({"nei_strategy": nei_strategy} if doc.label == NOT_ENOUGH_INFO and nei_strategy == "hard" else {}),
                     }
                 )
     return examples

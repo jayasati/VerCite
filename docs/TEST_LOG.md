@@ -251,3 +251,14 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 58 | anchor rules to `/checkpoints/ /models/ /runs/ /wandb/`; sweep `git ls-files --others --ignored --exclude-standard` | `vericite/models/label.py` no longer ignored; `checkpoints/` still ignored; no other ignored source/test/config/doc file |
 | 59 | `pytest tests/test_repo_hygiene.py` (fixed rule) / with the old `models/` rule temporarily restored | 2 passed / 1 failed listing exactly the 4 `vericite/models` files (first version of the test fed `\n`-joined text and Windows added `\r` to each path — a false pass for filename rules; fixed with NUL-separated bytes) |
 | 60 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest` | 96 passed in 11.19s |
+| 61 | fresh `git clone` of commit 25efb2c into the scratchpad; `pytest` inside the clone | 95 passed, 1 skipped (the downloaded-checkpoint config test; the clone has no checkpoint). The repository is complete again (D-033) |
+
+### Phase 5b — P-12 hard-NEI run (D-035, D-036)
+| # | Command | Result |
+|---|---|---|
+| 62 | `python -B -m vericite prepare`; `sha256sum -c` vs run 26 (after adding `nei_strategy`) | 5/5 OK — default path unchanged |
+| 63 | `python -B -m vericite build-hard-nei` | 1,049 examples (481 / 286 / 282); NEI sizes 258 / 17 / 7; 38 of 282 NEI identical to the random version; 0 empty; SHA-256 `5cf702c4ab8bcaf9c94b3bf7ae8d916a1d96804cc2c265a352c113577c196a65` |
+| 64 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest` | 100 passed in 11.76s |
+| 65 | `python -B -m vericite train-label --config configs/label_predictor_hard_nei.json` | exit 0, 4.86 min; per-epoch gold macro-F1 0.813 / 0.802 / 0.803 / **0.818** / 0.809; best epoch 4; peak 3,014 MiB (eval batch 16) |
+| 66 | `python -B -m vericite evaluate-label --label-model phase5b_label_predictor_hard_nei_seed42 --name phase5b_label_evaluation_hard_nei_seed42` | exit 0; NLI-transfer results identical to run 53; fine-tuned gold macro-F1 0.818, selected 0.776; pipeline abstract-rationalized F1 0.707 (P 0.752, R 0.667) |
+| 67 | per-pair comparison with run 53 | hard-NEI errors 13 → 10 of 16; real evidence called NEI 5 → 11 of 102 (selected), 5 → 20 of 114 (gold) → keep current model (D-036) |

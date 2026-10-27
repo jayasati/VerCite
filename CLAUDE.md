@@ -16,8 +16,14 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 
 ## Invariants (do not break without a dated entry in docs/DECISIONS.md)
 - Work in small phases. Stop at the end of each phase and wait for approval.
-- VeriCite is a **standalone verifier** (D-004). Do not build or integrate with a
-  research assistant; do not read or modify `../autoresearch-ai` or `../CiteTrace`.
+- VeriCite is a **standalone upload-and-check application** (D-004, D-040). No integration
+  with any assistant or other project: no hooks, chat endpoint, shared database, plugin or
+  dependency on another repository; do not read or modify `../autoresearch-ai` or `../CiteTrace`.
+- Product rules live in `docs/PRODUCT_SPEC.md`. A verdict (SUPPORTS/CONTRADICTS/NEI) exists only
+  when the model ran; CITATION_NOT_FOUND / ABSTRACT_UNAVAILABLE / NEEDS_REVIEW / UNCITED /
+  VERIFICATION_ERROR are statuses, never verdicts. CITATION_NOT_FOUND only after an HTTP 404.
+- Uploaded reports are never written to disk; only DOIs (titles only if P-15) leave the laptop.
+- Later phases call `vericite.pipeline.VeriCitePipeline` (D-046); never re-implement it.
 - Compute mode A: laptop only (RTX 3050, 4 GB). Python 3.11 venv at `.venv/`.
 - No microservices, Kubernetes, Kafka, Celery, agent frameworks, vector DBs,
   distributed systems or extra dashboards without explicit approval.

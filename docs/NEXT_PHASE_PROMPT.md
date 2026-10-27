@@ -1,40 +1,43 @@
-# Next phase prompt — Phase 7: demo commands (`predict`, `verify-report`)
+# Next phase prompt — Phase 8: report reading and citation mapping
 
-*Run only after the team approves Phase 6 and answers P-5 (command line only, or also a
-minimal local web page). Not executed automatically.*
+*Run only after the team approves Phase 7 and answers P-13 (PDF). Not executed automatically.*
 
-Read `CLAUDE.md`, `README.md`, `docs/PROJECT_BRIEF.md`, `docs/PROJECT_STATE.md`,
-`docs/PROJECT_STATE.json`, `docs/DECISIONS.md` (especially D-017, D-018, D-028, D-037,
-D-038), `docs/ARCHITECTURE.md` and `docs/PHASE_REPORTS/PHASE_06.md`. Inspect `git status`.
-Do not rely on chat history.
+Read `CLAUDE.md`, `docs/PRODUCT_SPEC.md`, `docs/PROJECT_BRIEF.md`, `docs/PROJECT_STATE.md`,
+`docs/PROJECT_STATE.json`, `docs/DECISIONS.md` (D-040–D-047), `docs/ARCHITECTURE.md` and
+`docs/PHASE_REPORTS/PHASE_07.md`. Inspect `git status`. Do not rely on chat history.
 
 PRE-FLIGHT GATE
-- Phase 6 APPROVED and P-5 answered in the project state. Otherwise stop.
-- `VeriCitePipeline.load` works on both checkpoints and reproduces the Phase 6 worked
-  example (claim 242, doc 2212067 → CONTRADICTS, sentences 3 and 5).
+- Phase 7 APPROVED and P-13 answered in the project state. Otherwise stop.
 - No uncommitted user changes your work could overwrite.
 
 GOAL
-Make VeriCite usable on new text through `VeriCitePipeline`, without retraining anything.
+Turn an uploaded report file into a checked mapping of cited sentences to bibliography entries
+— no network, no models.
 
 TASKS
-1. `python -m vericite predict --claim "..." --abstract-file <path>`: split with
-   `vericite/text.py`, call `VeriCitePipeline.verify`, print the verdict, ≤ 3 evidence
-   sentences with scores, the `no_evidence_selected` reason when relevant, and the stated
-   limitations.
-2. `python -m vericite verify-report <report.txt> --references <refs.csv>` per D-017/D-028:
-   report sentences and `[n]` markers; abstracts by DOI (Semantic Scholar over `urllib`,
-   local cache, offline `--abstracts` file); outcomes SUPPORTS / CONTRADICTS / NEI /
-   CITATION_NOT_FOUND / WRONG_PAPER / NO_ABSTRACT; uncited sentences listed. Only DOIs
-   leave the laptop. Table + JSON under `reports/generated/`.
-3. Stretch (D-018) only after 1–2 work and are tested: opt-in `--search`.
-4. If P-5 approved a web page: one minimal local page calling the same functions.
-5. Tests with offline fixtures and a fake HTTP layer — no network in tests.
-6. Do NOT run anything on `annotation/` (D-028), the official SciFact dev split or
-   HealthVer test (D-037). No retraining. Report no accuracy for generated reports.
+1. First fix **D1**: `VeriCitePipeline.load` must raise `PipelineLoadError` for any loading
+   failure (e.g. a corrupted `model.safetensors`), with a test.
+2. Typed result-contract dataclasses from PRODUCT_SPEC §7 in a new `vericite/report/` package
+   (only the fields this phase can fill; the rest stay empty/`not_attempted`).
+3. Readers: TXT, Markdown, DOCX (standard library), and PDF only if P-13 approved. Limits and
+   malformed-file errors per PRODUCT_SPEC §3/§6; nothing written to disk.
+4. Paragraph and sentence segmentation with locations; reference-section detection; numbered
+   entry parsing; DOI extraction.
+5. Citation-marker parser: `[1]`, `[1, 2]`, ranges and mixes, expanded only when unambiguous
+   (PRODUCT_SPEC §4); author–year detection → warning + `NEEDS_REVIEW`; markers stripped from
+   the model text.
+6. Mapping with the statuses this phase can decide: `UNCITED`, `NEEDS_REVIEW`
+   (`no_reference_list`, `marker_without_reference`, `ambiguous_marker`,
+   `unsupported_citation_style`, `no_identifier`) and report warnings (`duplicate_reference`, …).
+7. `python -m vericite parse-report <file>` printing the mapping as JSON.
+8. Tests on small hand-made fixture files covering every format and every edge case in
+   PRODUCT_SPEC §4/§6 that needs no network; assert that this code imports neither the network
+   client nor torch.
+9. Do NOT add network lookups (Phase 9), model calls (Phase 10), or any UI (Phase 12). Do not
+   open `annotation/` labels, the SciFact dev split or HealthVer test.
 
 CLOSEOUT
-`docs/PHASE_REPORTS/PHASE_07.md` (commands, a documented manual demo with its real
-output, limitations, 5 viva Q&A); update TEST_LOG, PROJECT_STATE (.md/.json →
-COMPLETED_WAITING_FOR_APPROVAL), DECISIONS, ARCHITECTURE, README; write but do not run
-NEXT_PHASE_PROMPT.md for Phase 8. Suggest a commit message; do not commit. Stop.
+`docs/PHASE_REPORTS/PHASE_08.md` (what was built, real outputs on fixtures, limitations,
+5 viva Q&A); update TEST_LOG, PROJECT_STATE (.md/.json → COMPLETED_WAITING_FOR_APPROVAL),
+DECISIONS, ARCHITECTURE, README; write but do not run NEXT_PHASE_PROMPT.md for Phase 9.
+Suggest a commit message; do not commit. Stop.

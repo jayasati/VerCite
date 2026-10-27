@@ -273,3 +273,13 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 71 | second `evaluate-pipeline`; `sha256sum -c` | metrics.json `d4b0ef02ebb6be281b2eebd09cfede30e1062810b428d34c0ea9f58e8cd7e6a3`, predictions.jsonl `90d580c5ff10615fc6b0dab205687e9facd84c31c9ed1df35ac6aac85d008d15`: both OK (byte-identical) |
 | 72 | worked example via `VeriCitePipeline.verify` (claim 242, doc 2212067) | sentences 3 (0.953) and 5 (0.823) kept; CONTRADICTS 0.9986; equals recorded prediction |
 | 73 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest`; `vericite info` | 118 passed in 11.13s; heavy ML modules loaded: none |
+
+## 2026-10-27 — Phase 7 (product scope; documentation only)
+
+| # | Command | Result |
+|---|---|---|
+| 74 | `PYTHONPATH=. python -B smoke_pipeline.py cuda` / `cpu` (fresh processes, real checkpoints, validation claim 242 / abstract 2212067) | GPU: load 7.6 s, verify 0.43 s; CPU: load 5.7 s, verify 2.01 s; both CONTRADICTS 0.9986, evidence [3, 5], repeat identical; unrelated sentences → NEI `no_evidence_selected`. Without `PYTHONPATH=.` a script outside the repo fails with `No module named 'vericite'` (D-010) |
+| 75 | Semantic Scholar Graph API via `urllib` (public identifiers only) | made-up DOI → HTTP 404 `"Paper with id DOI:… not found"`; `CorpusId:2212067` → 429, 429, then 200 with title "Molecular Systems Biology Peer Review Process File …", no DOI, no abstract; DOI written from memory (10.15252/msb.20145218) → 404 (inconclusive) |
+| — | `pip list`; `pip index versions` | no UI/document library installed; available: streamlit 1.66.1, fastapi 0.162.0, uvicorn 0.54.0, python-multipart 0.0.32, pypdf 6.21.2, python-docx 1.2.0; stdlib `zipfile`+XML extracted DOCX paragraphs from an in-memory test file |
+| 76 | `git diff --stat ddc09b8.. -- vericite tests configs scripts` | empty — no application code changed in Phase 7 |
+| 77 | Semantic Scholar with the team's key from `.env` (`SEMANTIC_SCHOLAR_API_KEY`, 44 characters; value never printed), `x-api-key` header, 1.1 s between requests | 200, **429**, 200, then **429** for the made-up DOI → key accepted, still rate-limited at ~1 request/s. `.env` is git-ignored and was never committed |

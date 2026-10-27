@@ -474,6 +474,79 @@ an entry; add a new one that supersedes it.
 - Accepted with open items: D1 (corrupted checkpoint raises raw `SafetensorError`, not
   `PipelineLoadError`) to fix with a test early in the next code phase; R1 back up checkpoints.
 
+## D-040 — VeriCite is a standalone upload-and-check application (2026-10-27, team Phase 7 prompt)
+- **Context:** The team made the product explicit: a user writes a report in ChatGPT or another
+  tool, saves it as a file, and uploads it into VeriCite for citation checking.
+- **Chosen:** A standalone local app run from this repository with one documented command. No
+  integration with the former research assistant or any other project: no hooks, chat
+  endpoint, shared database, plugin or dependency on another repository. No API server of our
+  own is needed (the UI calls `check_report` directly); the only external service is the
+  Semantic Scholar API for paper lookup.
+- **History preserved:** D-004 had already dropped assistant integration (superseding the
+  Phase 0 plan of an endpoint + panel in `../autoresearch-ai`). This decision **supersedes**
+  D-017's input format (report + separate references CSV → references parsed from the uploaded
+  file) and D-037's phase plan from Phase 7 onward (see D-047). P-5 (web page or not) is
+  replaced by P-14 (which UI library).
+
+## D-041 — MVP input formats (2026-10-27, Phase 7)
+TXT, Markdown, DOCX (standard library: `zipfile` + XML, body paragraphs only; tables, footnotes,
+endnotes, comments and text boxes not read, with a warning). Selectable-text PDF **excluded with
+current dependencies**; supportable with `pypdf` if P-13 is approved. Scanned PDF / OCR and all
+other formats unsupported and rejected with a message. Limits: 5 MB file, 200,000 characters.
+Details: `docs/PRODUCT_SPEC.md` §3.
+
+## D-042 — MVP citation style (2026-10-27, Phase 7)
+Numeric brackets `[1]`, `[1, 2]`, ranges `[1-3]`/`[1–3]` and mixes, expanded only when
+unambiguous (integers, start ≤ end, span ≤ 20, all numbers in the list); numbered reference
+list under a References/Bibliography/Sources/Works cited heading; DOI found anywhere in an
+entry. Author–year, superscripts, footnotes: report warning + `NEEDS_REVIEW`, never guessed.
+Markers are removed before the sentence reaches the model. Details: PRODUCT_SPEC §4.
+
+## D-043 — Verdicts vs processing statuses; edge cases (2026-10-27, Phase 7)
+Verdicts (model ran): SUPPORTS, CONTRADICTS, NEI. Statuses: VERIFIED, CITATION_NOT_FOUND,
+ABSTRACT_UNAVAILABLE, NEEDS_REVIEW, UNCITED, VERIFICATION_ERROR — exactly one per row; a verdict
+only with VERIFIED. CITATION_NOT_FOUND only after an HTTP 404 "not found" answer, worded
+"could not be found — possibly fabricated, please check"; network errors and HTTP 429 never
+produce it. D-028 labels map as NO_ABSTRACT ≙ ABSTRACT_UNAVAILABLE, WRONG_PAPER ≙ NEEDS_REVIEW
+(`title_mismatch`). 13 edge cases: PRODUCT_SPEC §6.
+
+## D-044 — Result contract (2026-10-27, Phase 7)
+`ReportCheck` (report file name only, file type, time, version, model checksums, threshold,
+warnings, counts, rows) and one `ClaimCitationResult` per (sentence, reference) or uncited
+sentence (location, claim sentence, model text, marker, reference number, bibliography text,
+paper, retrieval status, abstract provenance, status, verdict, verdict reason, evidence, raw
+scores, review reason). Verdict fields are copied from `VerificationResult.to_dict()`.
+Details: PRODUCT_SPEC §7.
+
+## D-045 — Privacy and local storage (2026-10-27, Phase 7)
+Local only (bind 127.0.0.1). The uploaded report is never written to disk; results stay in
+memory until the user exports them. Only DOIs leave the laptop (titles only if P-15). One
+SQLite cache `<data_dir>/cache/papers.sqlite` (git-ignored) with paper metadata and abstracts
+only; cleared by `python -m vericite clear-cache` or a button. No telemetry (Streamlit usage
+statistics off if P-14). Logs hold counts and codes, never report sentences. An optional
+Semantic Scholar API key is read from `SEMANTIC_SCHOLAR_API_KEY` (environment or the
+git-ignored `.env`; the team added one on 2026-10-27), never stored in the repository or logged.
+The `.env` currently also holds unrelated keys copied from another project (OpenAI, Tavily,
+database); VeriCite never reads them — the team is advised to remove them.
+
+## D-046 — The pipeline call contract later phases must use (2026-10-27, Phase 7)
+`vericite.pipeline.VeriCitePipeline.load(selector_dir, label_dir, device)` and
+`.verify(claim, sentences) -> VerificationResult`; non-SciFact text split with
+`vericite.text.split_sentences`; threshold and max length read from the checkpoint JSON files;
+device chosen by the caller (CUDA if available, else CPU); commands run from the repository
+root. Known gap D1 (corrupted checkpoint not wrapped) is fixed first in Phase 8. Full trace:
+PHASE_07.md §1.
+
+## D-047 — Phase 8–13 plan (2026-10-27, Phase 7; supersedes D-037 from Phase 7 on)
+8 report reading & citation mapping · 9 paper lookup & abstracts · 10 report-check engine &
+export · 11 **final held-out evaluation** (SciFact dev, HealthVer test, D-028 set — once, frozen)
+· 12 standalone app (Streamlit if P-14) · 13 hardening, documentation, release. The final
+evaluation comes before the UI so the science is frozen first. No model training planned.
+Acceptance tests per phase: PHASE_07.md §6.
+
 ## Pending decisions (need team approval; not decided)
-- P-5 Demonstration interface: the command-line tools are settled (D-017); still open
-  is whether to also add a minimal local web page. Decide before Phase 6.
+- P-13 Add `pypdf` to support selectable-text PDF? Without it, PDF stays excluded.
+- P-14 Use Streamlit for the app (new dependency)? Recommended over FastAPI + HTML page.
+- P-15 Look up references without a DOI by title (sends public paper titles, never report text)?
+- P-16 Second abstract source (e.g. PubMed) when Semantic Scholar has none? Optional.
+- P-17 Let the user choose the right paper among candidates in the app? Optional (Phase 12).

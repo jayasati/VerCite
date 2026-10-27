@@ -2,6 +2,14 @@
 
 *Status: scope approved 2026-10-27 with changes D-003…D-008 (see docs/DECISIONS.md).*
 
+## Product (D-040, frozen in Phase 7)
+VeriCite is a **standalone local application**: a user writes a report in ChatGPT or another
+tool, saves it (TXT, Markdown or DOCX; PDF if P-13), uploads it into VeriCite, and gets, for
+every cited sentence, whether the cited paper's abstract supports it, contradicts it, or does
+not say enough — or why it could not be checked. Full specification: `docs/PRODUCT_SPEC.md`.
+History: the original plan integrated VeriCite into an existing research assistant; that was
+dropped in D-004 and the standalone product made explicit in D-040.
+
 ## In one paragraph
 Research assistants write answers with citations, but a citation can point at a paper
 that does not actually say what the sentence claims. VeriCite takes one answer sentence
@@ -28,7 +36,7 @@ check the decision.
 5. Evaluation: official SciFact **dev** split as the held-out set (once, at the end),
    HealthVer cross-domain, simple baselines for comparison, and a team-labelled set of
    real ChatGPT reports (D-028).
-6. Demonstration (Phase 6, D-017):
+6. Application (Phases 8–13, D-040, D-047; originally the Phase 6/7 demo of D-017):
    - `predict`: check one (claim, abstract) pair;
    - `verify-report`: check every cited sentence of a generated report (e.g. from
      ChatGPT) against the abstracts of its cited papers, fetched by DOI. Reports
@@ -37,13 +45,15 @@ check the decision.
    - Stretch goal (D-018): `verify-report --search` looks up papers for uncited
      sentences via Semantic Scholar (opt-in, sends sentence text) and reports
      search-based findings separately.
-   Whether a minimal local web page is added is undecided (P-5).
+   Delivered as a standalone local app (UI library: P-14, Streamlit recommended) on top of a
+   `check_report` engine and a `check-report` command.
 
 Compute: **laptop only** (Option A, D-003), with a measured go/no-go gate at the start of Phase 4 (moved by D-009, D-019).
 
 ## Explicit exclusions
 - Full-text, table or figure checking (abstracts only).
-- Building or integrating with a research assistant (D-004).
+- Building or integrating with a research assistant or any other project (D-004, D-040).
+- Our own network API, accounts, cloud hosting, OCR, author–year citation matching (D-040–D-042).
 - Cloud GPU training (D-003).
 - A second frontend, extra dashboards, microservices, queues, vector DBs, agent frameworks.
 - Claims of calibrated confidence or of general-domain accuracy.

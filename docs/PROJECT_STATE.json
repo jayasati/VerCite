@@ -1,23 +1,28 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 6,
-  "phase_name": "Two-model pipeline and its validation",
-  "phase_status": "APPROVED",
-  "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI and verify-report command for generated reports (D-017). No research-assistant integration.",
+  "current_phase": 7,
+  "phase_name": "Standalone product scope and Phase 8-13 plan",
+  "phase_status": "COMPLETED_WAITING_FOR_APPROVAL",
+  "approved_scope": "Standalone local upload-and-check app (D-040): TXT/MD/DOCX (+PDF if P-13), numeric citations, Semantic Scholar abstract lookup by DOI, two-stage DeBERTa pipeline (D-046), JSON/CSV export; final held-out evaluation in Phase 11. Spec: docs/PRODUCT_SPEC.md.",
   "compute_mode": "A_laptop_only",
   "compute_gate": "Start of Phase 4: pass if peak VRAM < 3.6 GB and projected <= 3 h per model; on failure stop and escalate (D-022), no automatic model switch",
   "python": "3.11.9 via py -3.11, venv at .venv",
-  "held_out_split": "official SciFact dev AND HealthVer test, both locked until Phase 8 (D-005, D-037)",
+  "held_out_split": "official SciFact dev AND HealthVer test, both locked until Phase 11 (D-005, D-037, D-047)",
   "phase_plan": {
     "0": "audit",
     "1": "foundation",
-    "2": "data: download, loaders, split, example builders",
-    "3": "evaluation code (official metric ports), baselines, BM25",
-    "4": "compute gate, then rationale selector",
-    "5": "label predictor + pipeline",
-    "6": "pipeline module + validation evaluation (oracle, BM25 top-3, HealthVer dev) (D-037)",
-    "7": "demo: predict + verify-report (D-017), stretch --search (D-018); P-5 web page",
-    "8": "final evaluation: SciFact dev once, HealthVer test once, real-report set (D-028)"
+    "2": "data",
+    "3": "evaluation code, baselines, BM25",
+    "4": "rationale selector",
+    "5": "label predictor",
+    "6": "pipeline + validation",
+    "7": "standalone product scope + plan (D-040..D-047)",
+    "8": "report reading & citation mapping (+ fix D1)",
+    "9": "paper lookup & abstracts",
+    "10": "report-check engine & export",
+    "11": "final held-out evaluation: SciFact dev, HealthVer test, D-028 set (once, frozen)",
+    "12": "standalone app (Streamlit if P-14)",
+    "13": "hardening, documentation, release"
   },
   "completed_phases": [
     0,
@@ -26,7 +31,8 @@
     3,
     4,
     5,
-    6
+    6,
+    7
   ],
   "approved_phases": [
     0,
@@ -38,21 +44,16 @@
     6
   ],
   "changed_files": [
-    "vericite/pipeline.py",
-    "vericite/pipeline_experiment.py",
-    "vericite/text.py",
-    "vericite/__main__.py",
-    "tests/test_pipeline.py",
-    "tests/test_text.py",
-    "README.md",
+    "docs/PRODUCT_SPEC.md",
+    "docs/PHASE_REPORTS/PHASE_07.md",
     "CLAUDE.md",
+    "docs/PROJECT_BRIEF.md",
     "docs/ARCHITECTURE.md",
     "docs/DECISIONS.md",
-    "docs/TEST_LOG.md",
     "docs/PROJECT_STATE.md",
     "docs/PROJECT_STATE.json",
-    "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_06.md"
+    "docs/TEST_LOG.md",
+    "docs/NEXT_PHASE_PROMPT.md"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -208,6 +209,18 @@
       "phase": 6,
       "command": "python -B -m pytest (CPU)",
       "result": "118 passed in 11.13s"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 7,
+      "command": "fresh-process pipeline smoke test (GPU, CPU)",
+      "result": "pass; identical results; CPU 2.0 s per abstract"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 7,
+      "command": "Semantic Scholar API live check",
+      "result": "404 for unknown DOI; 429 rate limiting; record without abstract"
     }
   ],
   "actual_results": {
@@ -495,19 +508,30 @@
     "D-036",
     "D-037",
     "D-038",
-    "D-039"
+    "D-039",
+    "D-040",
+    "D-041",
+    "D-042",
+    "D-043",
+    "D-044",
+    "D-045",
+    "D-046",
+    "D-047"
   ],
   "pending_decisions": [
-    "P-5 demo web page (decide before Phase 6)",
-    "Optional: one more selector run (2 epochs, schedule completed)"
+    "P-13 pypdf for PDF",
+    "P-14 Streamlit for the app (recommended)",
+    "P-15 title lookup for references without DOI",
+    "P-16 second abstract source (optional)",
+    "P-17 manual candidate choice in the app (optional)"
   ],
-  "git_commit_if_any": "ddc09b8 (Phase 6, awaiting approval); 10102ad (P-12); 25efb2c (Phase 5) and earlier",
+  "git_commit_if_any": "5fe8deb (Phase 6 review + approval); ddc09b8 (Phase 6); 10102ad (P-12) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": 7,
+  "next_allowed_phase": null,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
@@ -552,7 +576,9 @@
   ],
   "label_predictor_in_use": "checkpoints/finetuned/phase5_label_predictor_seed42",
   "open_items_from_phase6_review": [
-    "D1: corrupted checkpoint raises raw SafetensorError instead of PipelineLoadError (fix + test early in next code phase)",
+    "D1: fix first in Phase 8 (D-046)",
     "R1: back up the two checkpoint folders"
-  ]
+  ],
+  "next_phase_after_approval": 8,
+  "pipeline_contract": "vericite.pipeline.VeriCitePipeline.load(selector_dir, label_dir, device).verify(claim, sentences) (D-046)"
 }

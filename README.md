@@ -104,7 +104,8 @@ python -m vericite lookup-report my_report.docx --abstracts abstracts.json   # {
 python -m vericite clear-cache                               # delete data/cache/papers.sqlite
 ```
 
-Only DOIs and extracted paper titles are sent; report sentences never leave the laptop.
+Only DOIs and extracted paper titles are sent (titles to Semantic Scholar; DOIs also to PubMed, which
+supplies abstracts Semantic Scholar lacks); report sentences never leave the laptop.
 An optional key goes in `.env` as `SEMANTIC_SCHOLAR_API_KEY=...` (never commit it). Answers are
 cached for 30 days (`--refresh` to fetch again). A paper the service cannot be reached for is
 `ABSTRACT_UNAVAILABLE`, never "not found" — run the command again later.

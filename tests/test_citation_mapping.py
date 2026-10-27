@@ -273,3 +273,43 @@ def test_range_span_limit_applies_even_when_every_reference_exists():
     assert sum(1 for r in mapping.rows if r.citation_marker == "[1-20]" and r.status is None) == 20
     assert [(r.citation_marker, r.status, r.review_reason) for r in mapping.rows if r.citation_marker == "[1-25]"] == [
         ("[1-25]", NEEDS_REVIEW, "ambiguous_marker")]
+
+
+# --- "References" pasted without a blank line before it (ChatGPT copy-paste, found 2026-10-27) ---
+
+GLUED = """Drug X lowers blood pressure [1]. It is well tolerated [2].
+
+Conclusion: Drug X looks promising and is cheap [1].
+References
+1. Doe J. (2020). "A synthetic trial of Drug X". Fake Journal. https://doi.org/10.1234/fake.0001
+
+2. Roe A. (2021). "Tolerability of Drug X". Fake Journal. https://doi.org/10.1234/fake.0002
+"""
+
+
+def test_reference_heading_inside_a_paragraph_is_found():
+    mapping = mapping_of_text(GLUED, "report.txt")
+    assert [e.number for e in mapping.references] == [1, 2]
+    assert mapping.references[0].doi_normalized == "10.1234/fake.0001"
+    assert table(mapping) == [
+        ("b0-s0-r1", None, None, "[1]", 1),
+        ("b0-s1-r2", None, None, "[2]", 2),
+        ("b1-s0-r1", None, None, "[1]", 1),  # the conclusion above "References" is still report text
+    ]
+    assert mapping.warnings == ()
+
+
+def test_conclusion_offsets_still_point_into_the_block():
+    mapping = mapping_of_text(GLUED, "report.txt")
+    row = mapping.rows[-1]
+    document = extract_upload("report.txt", GLUED.encode("utf-8"))
+    block = document.blocks[row.location.paragraph]
+    assert block.normalized_text[row.location.char_start:row.location.char_end] == row.claim_sentence
+
+
+def test_word_sources_inside_a_paragraph_is_not_a_heading():
+    # no real reference list: a stray "Sources" line must not become one (no numbered entry follows it)
+    text = "Drug X lowers blood pressure [1].\nSources\nof funding were public. The trial was small.\n"
+    mapping = mapping_of_text(text, "report.txt")
+    assert mapping.references == () and warning_codes(mapping) == ["no_reference_list"]
+    assert any("The trial was small." in r.claim_sentence for r in mapping.rows)  # still report text

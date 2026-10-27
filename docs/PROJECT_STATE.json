@@ -348,6 +348,12 @@
       "phase": 12,
       "command": "python -B -m pytest (after review fixes)",
       "result": "311 passed, 1 skipped"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 12,
+      "command": "python -B -m pytest (after D-066, D-067)",
+      "result": "339 passed, 1 skipped"
     }
   ],
   "actual_results": {
@@ -662,12 +668,13 @@
     "D-062",
     "D-063",
     "D-064",
-    "D-065"
+    "D-065",
+    "D-066",
+    "D-067",
+    "D-068"
   ],
-  "pending_decisions": [
-    "P-16 second abstract source (optional)"
-  ],
-  "git_commit_if_any": "38e97b5 (Phase 11 + approval); 01e37a3 (Phase 10); 0436100 (Phases 8-9); a2ff038 (Phase 7) and earlier",
+  "pending_decisions": [],
+  "git_commit_if_any": "67fda9b (Phase 12 + review fixes + approval); 38e97b5 (Phase 11 + approval); 01e37a3 (Phase 10); 0436100 (Phases 8-9); a2ff038 (Phase 7) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
@@ -723,7 +730,7 @@
   ],
   "pipeline_contract": "vericite.pipeline.VeriCitePipeline.load(selector_dir, label_dir, device).verify(claim, sentences) (D-046)",
   "paper_lookup": {
-    "provider": "Semantic Scholar Graph API (D-056)",
+    "provider": "Semantic Scholar Graph API (D-056) + PubMed E-utilities as second abstract source (D-067)",
     "thresholds": "D-057: confident 0.97, plausible 0.90, weak 0.75",
     "cache": "<data_dir>/cache/papers.sqlite (git-ignored, successes only, 30 days)",
     "commands": [

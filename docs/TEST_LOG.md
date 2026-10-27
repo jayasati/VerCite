@@ -363,3 +363,36 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 130 | `VERICITE_CHECKPOINT_DIR=$HOME/vericite_b1_probe python -m vericite check-report … --offline --abstracts … --device cpu` | exit 3; cause "cannot load rationale selector: FileNotFoundError (vericite_selector.json)"; user name in JSON: False, in stderr: False |
 | 131 | server start (serve check) | health `ok` after 3.0 s; `GET /` 200; listening only on `127.0.0.1` |
 | 132 | `python -B -m pytest -rs` | **311 passed, 1 skipped** in 87.4 s (skipped = live API test) |
+
+## 2026-10-27 — Fix after the team's first real ChatGPT report (D-066)
+
+| # | Command | Result |
+|---|---|---|
+| 133 | team uploaded a ChatGPT vitamin D report (.txt) in the app | "0 references · 0 pairs · 7 need review", `no_reference_list` — "References" was inside the conclusion paragraph |
+| 134 | reproduced with the same text (`parse-report` logic) | blocks: conclusion + "References" + entry 1 in one paragraph; heading only checked on first lines |
+| 135 | fix + 3 tests; mutations (search removed / guard removed / kept text removed) | each caught after rewriting one test whose first version could not catch the guard (a later real heading masked it) |
+| 136 | same report after the fix | 5 references (all DOIs, quoted titles), 7 mapped pairs, 7 uncited, no warnings |
+| 137 | `python -m vericite check-report vitamin_d.txt` (live Semantic Scholar, 5 DOIs sent; real models, cuda) | ref 1 found with abstract (16 sentences); refs 2, 4, 5 found but **no abstract** in Semantic Scholar (`no_abstract_published`); ref 3 `rate_limited` (HTTP 429 after retries). 3 VERIFIED: SUPPORTS 1, NEI 2. Real output, one report — not an accuracy result |
+| 138 | `python -B -m pytest` | **314 passed, 1 skipped** |
+
+## 2026-10-27 — PubMed as second abstract source (D-067)
+
+| # | Command | Result |
+|---|---|---|
+| 139 | read NCBI docs: Bookshelf NBK25497/NBK25499/NBK25500 (WebFetch and curl) | only a reCAPTCHA browser check — not readable; used the NLM Data Guide and PubMed Help instead (D-067); API-key option left unverified and unused |
+| 140 | live: ESearch `"<doi>"[aid]` (retmode json) for the 4 vitamin D DOIs + `10.1234/fake.9999`; EFetch PMID 20460620 (retmode xml) | HTTP 200; `esearchresult.idlist` 1 PMID each (29279934, 37654099, 20460620, 24729336), `[]` for the fake DOI; EFetch: `PubmedArticle`, `ArticleTitle`, 8 labelled `AbstractText` parts, `ArticleId IdType="doi"` = 10.1001/jama.2010.594 |
+| 141 | refactor: shared HTTP client to `vericite/lookup/http.py` | `pytest tests/test_lookup.py` 51 passed, 1 skipped (unchanged) |
+| 142 | `pytest tests/test_pubmed.py` (first runs) | 1 test bug (unrouted requests in a full-report test), 1 test bug (URL-encoded `[aid]`) → **25 passed** |
+| 143 | 6 mutations (several PMIDs accepted; DOI check off; title check off; "not found needs both" off; offline guard off; S2-failure fallback off) | 5 caught; **offline guard survived** (offline never reached PubMed in the test) → test rewritten with a cached paper without abstract; re-run: caught |
+| 144 | `python -m vericite check-report vitamin_d.txt` (live S2 + PubMed, real models, cuda) | all 5 references RESOLVED: ref 1 abstract from Semantic Scholar (cache), refs 2, 4, 5 abstracts from PubMed (PMIDs 29279934, 20460620, 24729336), ref 3 paper + abstract from PubMed after S2 failure; **7 VERIFIED: SUPPORTS 4, CONTRADICTS 1, NEI 2** (was 3 verified). Ref 3 CONTRADICTS looks like a **model error**: evidence "decreased the odds … by 1% (OR=1.01 …) … not statistically significant" supports the claim. One report — not an accuracy result |
+| 145 | `pmid` missing from provenance when the whole paper came from PubMed → added; `python -B -m pytest` | **339 passed, 1 skipped** |
+
+## 2026-10-27 — Readable, verifiable Markdown export (D-068)
+
+| # | Command | Result |
+|---|---|---|
+| 146 | team's export of the vitamin D report | hard to read: `\.`, `\-`, `\(`, `\[1\]` everywhere (over-escaping from D-064 R4), uncited sentences interleaved, codes like `evidence_selected` and `cache`, no links; ref 5 evidence was 3 sentences glued ("(4%).There is") |
+| 147 | new `md()` + `export_markdown` + `reason_text`/`source_text`/`paper_links`; page row panel updated | first test run: 3 expected failures (old format), then one bug in my new test (`\<img` contains `<img`) → fixed to check for an unescaped `<` |
+| 148 | `pytest tests/test_app.py tests/test_pubmed.py` | 64 + 27 passed (new tests: layout order, links, plain reasons, no escape noise; glued-sentence fix incl. an older cached copy) |
+| 149 | real export of the vitamin D report (live lookups from cache, real models, cuda) | overview table; CONTRADICTS (ref 3) first, NEI next, SUPPORTS after; DOI / PubMed / Semantic Scholar links; "Abstract from: PubMed, PMID 37654099, …"; ref 5 evidence now sentences 16, 18, 21 (was one glued sentence 12); verdicts unchanged |
+| 150 | `python -B -m pytest` | **341 passed, 1 skipped** |

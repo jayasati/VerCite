@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from vericite.lookup.cache import PaperCache, cache_path, clear_cache
+from vericite.lookup.pubmed import PubMedClient
 from vericite.lookup.resolve import SELECTABLE_REASONS, Resolver, lookup_mapping, select_candidate
 from vericite.lookup.semantic_scholar import default_client
 from vericite.report.check import ReportCheck, load_models, verify_mapping
@@ -27,7 +28,8 @@ PRIVACY = (
     "- Your report is read **in memory** for this browser session. VeriCite does not write it to disk; "
     "closing the tab or uploading another file discards it.\n"
     "- Only DOIs and, for references without a DOI, the extracted paper **title** are sent to Semantic "
-    "Scholar. Your sentences never leave this computer.\n"
+    "Scholar; DOIs are also sent to PubMed (NCBI) to find abstracts Semantic Scholar lacks. Your "
+    "sentences never leave this computer.\n"
     "- Paper metadata and abstracts are cached in `{cache}` (no report text). Use **Clear paper cache** "
     "to delete it.\n"
     "- Results are kept only in this session until you download them.")
@@ -96,6 +98,7 @@ def make_resolver(data_dir: Path, offline: bool, abstracts_json: bytes | None = 
         if not isinstance(offline_abstracts, dict):
             raise ValueError("the abstracts file must be a JSON object keyed by DOI")
     return Resolver(None if offline else default_client(), PaperCache(cache_path(data_dir)), offline_abstracts,
+                    pubmed=None if offline else PubMedClient(),
                     offline=offline)
 
 
@@ -132,11 +135,12 @@ def review_items(looked_up: ReportMapping) -> list[dict]:
             if r.status == NEEDS_REVIEW and r.reason in SELECTABLE_REASONS and r.candidate_papers]
 
 
-def apply_choices(looked_up: ReportMapping, choices: dict[int, int | None]) -> ReportMapping:
-    """choices: reference number -> candidate index, or None to keep it in review."""
+def apply_choices(looked_up: ReportMapping, choices: dict[int, int | None], resolver: Resolver | None = None) -> ReportMapping:
+    """choices: reference number -> candidate index, or None to keep it in review. With the lookup's
+    resolver, a chosen paper without an abstract is also looked up in PubMed (D-067)."""
     for number, index in sorted(choices.items()):
         if index is not None:
-            looked_up = select_candidate(looked_up, number, index)
+            looked_up = select_candidate(looked_up, number, index, resolver)
     return looked_up
 
 
@@ -253,52 +257,175 @@ def export_csv(check: ReportCheck) -> bytes:
     return buffer.getvalue().encode("utf-8-sig")
 
 
-MARKDOWN_SPECIAL = set("\\`*_{}[]()<>#+-.!|~$:")
+MARKDOWN_SPECIAL = set("\\`*_<>|$~")  # emphasis, code, HTML, tables, Streamlit math
 
 
 def md(text) -> str:
-    """Report and paper text shown as plain text inside Markdown (page and export): every character
-    Markdown, HTML or Streamlit's $math$ could interpret is escaped, so no link, image, heading or
-    table can be injected by a report (review R4). Whitespace is collapsed to single spaces."""
-    return "".join(f"\\{ch}" if ch in MARKDOWN_SPECIAL else ch for ch in " ".join(str(text).split()))
+    """Report and paper text shown as plain text inside Markdown (page and export).
+
+    Escapes only what can create structure: `< >` (HTML and autolinks), `* _ ~` (emphasis), `` ` ``
+    (code), `|` (tables), `$` (Streamlit math), `\\`, and the `](` that turns `[text](url)` into a link
+    or `![x](url)` into a remote image (review R4). Citation markers like [1] and ordinary punctuation
+    stay readable. Whitespace is collapsed, so report text never starts a line: no headings, lists or
+    link definitions can be created."""
+    text = "".join(f"\\{ch}" if ch in MARKDOWN_SPECIAL else ch for ch in " ".join(str(text).split()))
+    return text.replace("](", "]\\(")
+
+
+# Plain-language explanations of every reason code (Phase 9 mapping, Phase 10 lookup, Phase 11 model).
+LOOKUP_REASON_TEXT = {
+    "no_evidence_selected": "No sentence of the abstract was selected as evidence, so the model's verdict is NEI.",
+    "no_abstract_published": "The paper was found, but neither Semantic Scholar nor PubMed has its abstract.",
+    "rate_limited": "The paper service was busy (rate limit). Run the lookup again later.",
+    "network_unavailable": "The paper service could not be reached. Check the internet connection and try again.",
+    "service_error": "The paper service returned an error. Try again later.",
+    "malformed_response": "The paper service sent an unreadable answer. Try again later.",
+    "offline": "Offline mode: the paper was not in the cache or the abstracts file.",
+    "doi_not_found": "Neither Semantic Scholar nor PubMed knows this DOI. The citation may be wrong or fabricated — check it.",
+    "title_not_found": "No paper with a similar title was found. The citation may be wrong or fabricated — check it.",
+    "doi_and_title_not_found": "Neither the DOI nor the title was found. The citation may be wrong or fabricated — check it.",
+    "ambiguous_match": "Several papers could match this reference; choose one in the app or check by hand.",
+    "title_mismatch": "The DOI belongs to a paper whose title differs from the cited title — possibly the wrong paper.",
+    "doi_not_found_title_matched": "The DOI is unknown, but a paper with the cited title exists; confirm it is the same paper.",
+    "no_identifier": "The reference has no DOI and no clearly marked title, so it could not be looked up.",
+    "model_unavailable": "The models could not be loaded, so this pair was not checked.",
+    "invalid_input": "The sentence or abstract was empty, so this pair was not checked.",
+}
+
+
+def reason_text(code: str | None) -> str:
+    """'unexpected_error (KeyError)' and other codes -> a sentence a reader understands."""
+    if not code or code == "evidence_selected":
+        return ""
+    from vericite.report.mapping import REVIEW_TEXT
+    base = code.split(" ")[0]
+    if base == "unexpected_error":
+        return f"The model failed on this pair ({code[len(base):].strip(' ()') or 'error'}); other pairs were checked."
+    return LOOKUP_REASON_TEXT.get(base) or REVIEW_TEXT.get(base) or code
+
+
+def source_text(row) -> str:
+    """Where the abstract came from, named by provider (also when it was served from the local cache)."""
+    provenance = row.abstract_provenance or {}
+    provider = {"semantic_scholar": "Semantic Scholar", "pubmed": "PubMed", "user_file": "your abstracts file"}.get(
+        provenance.get("provider"), provenance.get("provider") or "unknown")
+    parts = [provider]
+    if provenance.get("pmid"):
+        parts.append(f"PMID {provenance['pmid']}")
+    when = provenance.get("retrieved_at")
+    if when and when not in ("offline file", "not cached"):
+        parts.append(f"retrieved {str(when)[:10]}")
+    if provenance.get("source") == "cache":
+        parts.append("from the local cache")
+    if provenance.get("selected_by") == "user":
+        parts.append("paper chosen by you")
+    return ", ".join(parts)
+
+
+def paper_links(row) -> list[str]:
+    """Links built by VeriCite from identifiers (never URLs copied from the report)."""
+    paper, provenance = row.paper or {}, row.abstract_provenance or {}
+    links = []
+    if paper.get("doi"):
+        links.append(f"[DOI](https://doi.org/{paper['doi']})")
+    if provenance.get("pmid"):
+        links.append(f"[PubMed](https://pubmed.ncbi.nlm.nih.gov/{provenance['pmid']}/)")
+    paper_id = paper.get("provider_paper_id") or ""
+    if paper.get("provider") == "semantic_scholar" and paper_id:
+        links.append(f"[Semantic Scholar](https://www.semanticscholar.org/paper/{paper_id})")
+    return links
+
+
+ATTENTION_ORDER = ("CONTRADICTS", "CITATION_NOT_FOUND", "NEEDS_REVIEW", "UNSUPPORTED_CITATION_STYLE", "NEI",
+                   "ABSTRACT_UNAVAILABLE", "VERIFICATION_ERROR")
+RESULT_HEADINGS = {
+    "CONTRADICTS": "Contradicted by the cited abstract", "CITATION_NOT_FOUND": "Cited paper not found",
+    "NEEDS_REVIEW": "Needs your review", "UNSUPPORTED_CITATION_STYLE": "Citation style not supported",
+    "NEI": "Not established by the cited abstract (NEI)", "ABSTRACT_UNAVAILABLE": "Abstract not available — not checked",
+    "VERIFICATION_ERROR": "Not checked (model error)", "SUPPORTS": "Supported by the cited abstract",
+}
+
+
+def pair_section(number: int, row) -> list[str]:
+    label = result_label(row)
+    lines = [f"### {number}. {RESULT_HEADINGS.get(label, label)} — citation {md(row.citation_marker or '')}", "",
+             f"> {md(row.claim_sentence)}", ""]
+    if row.reference_number is not None:
+        lines.append(f"**Cited reference {row.reference_number}:** {md(row.bibliography_text)}")
+        lines.append("")
+    if row.paper:
+        paper = row.paper
+        title = md(paper.get("title") or "(no title)")
+        links = paper_links(row)
+        lines += [f"**Paper found:** {title} ({paper.get('year') or 'year unknown'})"
+                  + (" · " + " · ".join(links) if links else ""), ""]
+        if row.abstract_provenance and row.abstract_provenance.get("sentence_count"):
+            lines += [f"**Abstract from:** {source_text(row)}", ""]
+    explanation = reason_text(row.review_reason or row.verdict_reason)
+    if row.verdict:
+        lines.append(f"**Verdict: {row.verdict}**" + (f" — {explanation}" if explanation else ""))
+    elif explanation:
+        lines.append(f"**Why not checked:** {explanation}")
+    lines.append("")
+    if row.evidence:
+        lines.append("Evidence the model selected from the abstract:")
+        lines.append("")
+        for item in row.evidence:
+            lines.append(f"> ({item['sentence_id']}) {md(item['text'])}")
+            lines.append(">")
+        lines[-1] = ""
+    if row.scores:
+        raw = " · ".join(f"{k} {v:.2f}" for k, v in row.scores.items())
+        lines += [f"Model scores (raw, **not calibrated**, not the chance of being true): {raw}", ""]
+    return lines
 
 
 def export_markdown(check: ReportCheck) -> str:
+    """A report a person can read top to bottom: overview first, problems before agreements,
+    plain-language reasons, links to check every paper, uncited sentences listed at the end."""
     counts = summary(check)
-    lines = [f"# VeriCite results — {md(check.report_filename)}", "",
-             f"Checked {check.checked_at} · VeriCite {check.vericite_version} · commit {check.git_commit or 'unknown'}",
-             "", LIMITATIONS, "", f"Scores: {check.score_note}.", "",
-             "No overall accuracy is computed: counts of verdicts are not a measure of how correct the report is.", "",
-             "## Summary", "", "| Result | Count | Meaning |", "|---|---|---|"]
-    lines += [f"| {k} | {v} | {RESULTS[k]} |" for k, v in counts["by_result"].items()]
-    lines += ["", summary_line(counts) + ".", ""]
-    if check.models.available:
-        detail = check.models.detail
-        lines += [f"Models: {detail.get('selector_checkpoint')} (sha256 {str(detail.get('selector_sha256'))[:12]}…), "
-                  f"{detail.get('label_checkpoint')} (sha256 {str(detail.get('label_sha256'))[:12]}…), "
-                  f"threshold {detail.get('threshold')}", ""]
-    else:
-        lines += [f"Models: not available — {md(check.models.detail.get('cause', ''))}", ""]
-    lines += ["## Results", ""]
-    for row in check.rows:
-        label = result_label(row)
-        lines += [f"### {row.row_id} — {label}", "", f"- **Sentence:** {md(row.claim_sentence)}"]
-        if row.reference_number is not None:
-            lines.append(f"- **Citation:** {md(row.citation_marker)} → reference {row.reference_number}: {md(row.bibliography_text)}")
-        if row.paper:
-            paper = row.paper
-            lines.append(f"- **Paper:** {md(paper.get('title') or '(no title)')} ({paper.get('year') or 'year ?'}), "
-                         f"DOI {md(paper.get('doi') or '—')}; paper chosen by: {chosen_by(row)}")
-            provenance = row.abstract_provenance or {}
-            lines.append(f"- **Abstract source:** {md(provenance.get('source') or '—')}, retrieved {md(provenance.get('retrieved_at') or '—')}")
-        if row.review_reason or row.verdict_reason:
-            lines.append(f"- **Reason:** {md(row.review_reason or row.verdict_reason)}")
-        for item in row.evidence:
-            lines.append(f"- **Evidence (sentence {item['sentence_id']}):** {md(item['text'])}")
-        if row.scores:
-            raw = ", ".join(f"{k} {v:.3f}" for k, v in row.scores.items())
-            lines.append(f"- **Raw model scores (uncalibrated):** {raw}")
+    pairs = [r for r in check.rows if r.reference_number is not None or r.status not in ("UNCITED", None)]
+    uncited = [r for r in check.rows if r.status == "UNCITED"]
+    numbered = {row.row_id: i for i, row in enumerate(pairs, start=1)}
+    lines = [f"# VeriCite check of “{md(check.report_filename)}”", "",
+             f"Checked {check.checked_at[:16].replace('T', ' ')} UTC · VeriCite {check.vericite_version}"
+             f" · code {check.git_commit or 'unknown'}", "", LIMITATIONS, "",
+             "## At a glance", "", summary_line(counts) + ".",
+             "These counts describe what the model concluded; they are **not** a score for how correct the report is.", "",
+             "| # | Sentence (shortened) | Cited | Result |", "|---|---|---|---|"]
+    for row in pairs:
+        sentence = row.claim_text_for_model or row.claim_sentence
+        short = sentence if len(sentence) <= 90 else sentence[:87].rstrip() + "…"
+        lines.append(f"| {numbered[row.row_id]} | {md(short)} | {md(row.citation_marker or '—')} | {result_label(row)} |")
+    lines.append("")
+    attention = [r for label in ATTENTION_ORDER for r in pairs if result_label(r) == label]
+    supported = [r for r in pairs if result_label(r) == "SUPPORTS"]
+    if attention:
+        lines += ["## Check these first", "",
+                  "Contradicted, unclear or unchecked citations, most serious first.", ""]
+        for row in attention:
+            lines += pair_section(numbered[row.row_id], row)
+    if supported:
+        lines += ["## Supported by the cited abstract", "",
+                  "The model found supporting evidence. It can still be wrong — read the evidence.", ""]
+        for row in supported:
+            lines += pair_section(numbered[row.row_id], row)
+    if uncited:
+        lines += ["## Sentences without a citation (not checked)", ""]
+        lines += [f"- {md(row.claim_sentence)}" for row in uncited]
         lines.append("")
+    detail = check.models.detail
+    lines += ["## About this check", "",
+              f"- Scores: {check.score_note}.",
+              "- Each sentence is compared only with the abstract of the paper it cites; a sentence citing two "
+              "papers is checked twice, once per paper."]
+    if check.models.available:
+        lines.append(f"- Models: {detail.get('selector_checkpoint')} (sha256 {str(detail.get('selector_sha256'))[:12]}…) "
+                     f"and {detail.get('label_checkpoint')} (sha256 {str(detail.get('label_sha256'))[:12]}…), "
+                     f"evidence threshold {detail.get('threshold')}.")
+    else:
+        lines.append(f"- Models: not available — {md(detail.get('cause', ''))}")
+    lines.append("")
     return "\n".join(lines)
 
 

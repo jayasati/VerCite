@@ -798,6 +798,59 @@ lower case, only letters/digits, spaces collapsed). Measured on hand-made title 
 - Approved after the approval review and its fixes (D-064); suite 311 passed / 1 skipped (live API).
 - Approved **before** the manual real-browser run; that run stays a pending manual check for a teammate.
 
+## D-066 — Reference heading inside a paragraph (2026-10-27, bug fix after a team test)
+- **Found by the team:** a ChatGPT report pasted into a .txt file had "References" on the line right
+  after the conclusion (no blank line), so it sat inside a paragraph. Only a paragraph's first line was
+  checked, so no reference list was found: 0 references, every citation `NEEDS_REVIEW` (`no_reference_list`).
+- **Fix (`references.find_section_start`, `mapping.body_blocks`):** a reference heading may also be a line
+  inside a paragraph, but only when a numbered entry follows directly (so a stray "Sources" line in the
+  text is not a heading); the lines above it stay report text and keep their citations; offsets unchanged.
+  Tests: 3 new in `test_citation_mapping.py` (each needed: removing the search, the guard or the kept text
+  fails a test). Changes a Phase 9 rule (D-053) in a way that only adds recognised cases.
+
+## D-067 — PubMed as the second abstract source (2026-10-27, team: "add PubMed as second abstract source"; resolves P-16)
+- **Why:** on the team's first real ChatGPT report, Semantic Scholar had the papers but no abstract for 3 of 5
+  references (JAMA, Cochrane) and rate-limited a 4th, so only 1 reference could be verified.
+- **Sources read, not memory:** NLM Data Guide `dataguide.nlm.nih.gov/eutilities/utilities.html` (base URL;
+  ESearch db+term, retmode json; EFetch db+id, retmode xml; "do not post more than three URL requests per
+  second"; tool/email optional) and PubMed Help (field `[aid]` includes DOIs; quote the DOI; no "doi.org/").
+  The NCBI Bookshelf pages answered only with a browser check, so the API-key option was **not** verified and
+  is not used. Response shapes observed live (TEST_LOG run 140).
+- **When PubMed is asked (by DOI only):** (1) Semantic Scholar found the paper but has no abstract;
+  (2) Semantic Scholar does not know the DOI; (3) Semantic Scholar failed. Never for title-only references.
+- **Acceptance:** exactly one PMID for the DOI, the record's own DOI equal to it, and (when filling an abstract)
+  its title close to the known one (similarity >= 0.75, D-057). Several PMIDs or a different DOI = not found.
+- **Statuses:** `CITATION_NOT_FOUND` now needs "not found" from **both** sources; if one says not found and the
+  other fails, the row is `ABSTRACT_UNAVAILABLE` with the failure reason (retry later). A PubMed failure while
+  filling an abstract is reported the same way.
+- **Abstract text:** the `AbstractText` parts in order, without their labels (CONTEXT, RESULTS, …); labels are
+  kept in provenance `abstract_sections`. Provenance: `provider: pubmed`, `pmid`, `source` (`pubmed_api` or
+  `cache`), `metadata_provider` when the paper came from Semantic Scholar.
+- **Limits and privacy:** >= 0.4 s between PubMed requests; same retry rules (vericite/lookup/http.py, shared
+  with Semantic Scholar); successes cached under `pubmed:doi:<doi>`; `tool=vericite`, **no e-mail address** is
+  sent. Only DOIs (search) and the PMID PubMed returned (fetch) go to NCBI. Offline mode asks nothing.
+- **Code:** `vericite/lookup/pubmed.py` (new), `vericite/lookup/http.py` (shared client code moved out of
+  `semantic_scholar.py`, behaviour unchanged), `resolve.py` (`complete_abstract`, `_pubmed_paper`;
+  `select_candidate(..., resolver)` fills a chosen candidate's abstract too).
+
+## D-068 — Readable, verifiable Markdown export (2026-10-27, team: output "should be more readable and more verifiable")
+- **Layout:** title, limitations, an "At a glance" table (one line per sentence–reference pair: sentence,
+  citation, result), then "Check these first" (CONTRADICTS, not found, review, NEI, unavailable, errors),
+  then "Supported", then uncited sentences as one list, then "About this check" (score note, models).
+- **Verifiable:** each pair shows the sentence as a quote, the reference as written, the paper found with
+  links **built by VeriCite from identifiers** (doi.org, PubMed by PMID, Semantic Scholar by paper id —
+  never URLs from the report), where the abstract came from in words ("PubMed, PMID …, retrieved …, from
+  the local cache"), the evidence sentences as quotes with their numbers, and the raw scores.
+- **Plain language:** reason codes (`no_abstract_published`, `evidence_selected`, …) are replaced by sentences
+  (`logic.reason_text`, reusing the Phase 9 `REVIEW_TEXT`); internal codes no longer appear. The page's row
+  panel uses the same texts, source names and links.
+- **Escaping narrowed (refines D-064 R4):** only `\ ` `` ` `` `* _ ~ < > | $` and the `](` sequence are
+  escaped. `[1]`, brackets, full stops, colons and hyphens stay readable; no link, image, HTML, table or math
+  can still be injected (tests check for a working `](` link and an unescaped `<`).
+- **PubMed glued sentences:** some PubMed abstracts lack the space after a full stop ("(4%).There is"), which
+  merged several sentences into one evidence "sentence". A space is added only after . ! ? that follows a
+  lower-case letter, digit, `)`, `%` or `]` and precedes a capitalised word; numbers like 0.95 and "U.S." are
+  untouched. Applied when parsing PubMed and again when an abstract is used, so older cached copies are fixed.
+
 ## Pending decisions (need team approval; not decided)
-- P-16 Second abstract source (e.g. PubMed) when Semantic Scholar has none? Optional.
-- (P-14 resolved by D-061; P-17 resolved by D-063.)
+- (P-14 resolved by D-061; P-16 by D-067; P-17 by D-063.)

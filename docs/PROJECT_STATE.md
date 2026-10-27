@@ -13,7 +13,7 @@
 | Models in use | selector `checkpoints/finetuned/phase4_rationale_selector_seed42` (threshold 0.15); label predictor `checkpoints/finetuned/phase5_label_predictor_seed42` |
 | Locked until final evaluation (Phase 13, D-062) | official SciFact dev **and** HealthVer test |
 | Next allowed phase | **Phase 13 — final held-out evaluation** (D-062); prompt in `docs/NEXT_PHASE_PROMPT.md`; start when the team says so |
-| Git | branch `main`, no remote; Phase 11 `38e97b5`; Phase 10 `01e37a3`; Phase 12 **not committed** |
+| Git | branch `main`, no remote; Phase 12 `67fda9b`; Phase 11 `38e97b5`; Phase 10 `01e37a3` |
 
 ## Phase plan (D-047, shifted by D-050 and D-062)
 0–12 ✔ · **13 final held-out evaluation** (SciFact dev,
@@ -35,13 +35,15 @@ HealthVer test, real-report set D-028; once, frozen) · 14 hardening, documentat
   export (`PHASE_12.md`, D-061–D-063).
 
 ## Test evidence
-`python -m pytest` → **311 passed, 1 skipped** (live API test; TEST_LOG run 132).
+`python -m pytest` → **341 passed, 1 skipped** (live API test; TEST_LOG run 150).
 
 ## Actual results (validation / HealthVer DEV — not held-out; unchanged since Phase 6)
 Oracle pipeline abstract-rationalized F1 0.732 (TF-IDF 0.314); BM25 top-3 0.486; HealthVer dev
 given-evidence macro-F1 0.574; HealthVer dev pipeline 0.456.
 
 ## Blockers / decisions needed
+- Uncommitted since `67fda9b`: D-066 (reference heading inside a paragraph), D-067 (PubMed
+  second abstract source) and D-068 (readable, verifiable Markdown export), made after Phase 12 approval at the team's request.
 - Phase 12 approved (D-065) after review fixes B1, R1–R6 (D-064). **Still to do:** a teammate runs the
   manual real-browser steps in `docs/PHASE_12_APPROVAL_REVIEW.md` once and records them in TEST_LOG.
 - Phase 11 review items #1, #2, #6 fixed in Phase 12; #3–#5, #7 still open (`PROJECT_STATE.json`).
@@ -49,6 +51,6 @@ given-evidence macro-F1 0.574; HealthVer dev pipeline 0.456.
 - P-15 resolved (**D-054**): title lookup approved in principle for references without a DOI and
   with a reliably extracted title; 12 rules (only the title is sent; weak or ambiguous matches go
   to review; failed requests kept separate from not-found).
-- P-14, P-17 resolved (D-061, D-063); P-16 optional.
+- P-14, P-16, P-17 resolved (D-061, D-067, D-063).
 - R1: back up the checkpoints. `.env`: remove unrelated keys.
 - Team task: real-report set (D-028) committed before Phase 13.

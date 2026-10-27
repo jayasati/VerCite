@@ -128,6 +128,7 @@ def lookup_report(path: Path, offline: bool = False, abstracts: Path | None = No
 
     from vericite.lookup.cache import PaperCache, cache_path
     from vericite.lookup.resolve import Resolver, load_offline_abstracts, lookup_mapping
+    from vericite.lookup.pubmed import PubMedClient
     from vericite.lookup.semantic_scholar import default_client
     from vericite.report.extract import ExtractionError, extract_upload
     from vericite.report.mapping import map_citations
@@ -144,7 +145,8 @@ def lookup_report(path: Path, offline: bool = False, abstracts: Path | None = No
         print(f"cannot_read: {error}", file=sys.stderr)
         return 2
     cache = PaperCache(cache_path(load_settings().data_dir))
-    resolver = Resolver(None if offline else default_client(), cache, offline_abstracts, offline=offline, refresh=refresh)
+    resolver = Resolver(None if offline else default_client(), cache, offline_abstracts, offline=offline, refresh=refresh,
+                        pubmed=None if offline else PubMedClient())
     mapping, _ = lookup_mapping(map_citations(document), resolver)
     print(json.dumps(mapping.to_dict(), indent=2, ensure_ascii=False))
     return 0
@@ -159,6 +161,7 @@ def check_report_command(path: Path, offline: bool, abstracts: Path | None, refr
 
     from vericite.lookup.cache import PaperCache, cache_path
     from vericite.lookup.resolve import Resolver, load_offline_abstracts
+    from vericite.lookup.pubmed import PubMedClient
     from vericite.lookup.semantic_scholar import default_client
     from vericite.report.check import check_mapping, default_device, load_models
     from vericite.report.extract import ExtractionError, extract_upload
@@ -177,7 +180,8 @@ def check_report_command(path: Path, offline: bool, abstracts: Path | None, refr
         return 2
     settings = load_settings()
     resolver = Resolver(None if offline else default_client(), PaperCache(cache_path(settings.data_dir)),
-                        offline_abstracts, offline=offline, refresh=refresh)
+                        offline_abstracts, offline=offline, refresh=refresh,
+                        pubmed=None if offline else PubMedClient())
     pipeline, models = load_models(settings.checkpoint_dir, device or default_device())
     if not models.available:
         print(f"{models.detail['error']}: {models.detail['cause']}", file=sys.stderr)

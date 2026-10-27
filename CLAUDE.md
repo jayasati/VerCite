@@ -24,7 +24,8 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
   VERIFICATION_ERROR are statuses, never verdicts. CITATION_NOT_FOUND only after a successful
   "not found" answer (DOI 404 or a title search with no similar paper); never after a failure (D-056).
 - Uploaded reports are never written to disk; only DOIs and, for references without a DOI, the
-  reliably extracted title leave the laptop (D-054). Never send report or claim text.
+  reliably extracted title leave the laptop (D-054) — titles to Semantic Scholar only; DOIs also to
+  PubMed for missing abstracts (D-067). Never send report or claim text.
 - Later phases call `vericite.pipeline.VeriCitePipeline` (D-046); never re-implement it.
 - Phases renumbered (D-062): 12 app, 13 final held-out evaluation, 14 release.
 - Compute mode A: laptop only (RTX 3050, 4 GB). Python 3.11 venv at `.venv/`.
@@ -68,7 +69,8 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
   `python -m vericite parse-report <file>`. Match only by the numeric key; never guess (D-053).
 - Paper lookup: `vericite/lookup/` (`Resolver`, `lookup_mapping`); `python -m vericite lookup-report <file>
   [--offline] [--abstracts f] [--refresh]`, `clear-cache`. Endpoints/limits only as documented (D-056);
-  thresholds D-057. Tests use the fake transport, never the network. Never print or log the API key.
+  thresholds D-057. PubMed second source: `vericite/lookup/pubmed.py` (D-067). Tests use the fake
+  transport, never the network. Never print or log the API key.
 - Report check: `vericite/report/check.py` `check_mapping(mapping, resolver, pipeline, models)`;
   `python -m vericite check-report <file> …` (exit 3 = models not installed). Only rows with
   status None after lookup reach the model, one abstract per call; never a substitute model (D-059).

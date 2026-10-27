@@ -38,7 +38,7 @@ def cached_models(device: str):
 
 
 def reset_after(stage: str) -> None:
-    order = ["document", "mapping", "upload_error", "looked_up", "check"]
+    order = ["document", "mapping", "upload_error", "looked_up", "resolver", "check"]
     for key in order[order.index(stage):]:
         st.session_state.pop(key, None)
 
@@ -92,7 +92,8 @@ def step_preview(mapping, document) -> None:
 
 def step_lookup(mapping, settings: dict) -> None:
     st.subheader("3 · Find the cited papers")
-    st.caption("Sends only DOIs and extracted titles to Semantic Scholar; results are cached.")
+    st.caption("Sends only DOIs and extracted titles to Semantic Scholar, and DOIs to PubMed for missing "
+               "abstracts; results are cached.")
     if st.button("Find papers" if "looked_up" not in st.session_state else "Look up again", key="lookup"):
         reset_after("looked_up")
         try:
@@ -102,6 +103,7 @@ def step_lookup(mapping, settings: dict) -> None:
             return
         with st.status("Looking up papers (about 1 second per paper online)…") as status:
             st.session_state.looked_up = logic.run_lookup(mapping, resolver)
+            st.session_state.resolver = resolver  # reused if the user picks a candidate without an abstract
             status.update(label="Paper lookup finished", state="complete")
     looked_up = st.session_state.get("looked_up")
     if looked_up is None:
@@ -138,7 +140,7 @@ def step_verify(looked_up, settings: dict) -> None:
     st.subheader("4 · Verify")
     if not st.button("Verify the cited sentences", key="verify"):
         return
-    chosen = logic.apply_choices(looked_up, current_choices(looked_up))
+    chosen = logic.apply_choices(looked_up, current_choices(looked_up), st.session_state.get("resolver"))
     with st.status(f"Loading the models on {settings['device']} (first time 15–30 s)…") as status:
         try:
             pipeline, models = cached_models(settings["device"])
@@ -182,16 +184,14 @@ def show_details(details: dict) -> None:
                     f"{md(details['bibliography'])}")
     if details["paper"]:
         paper = details["paper"]
-        url = paper.get("url") or ""
-        link = f" · [link]({url})" if url.startswith("https://www.semanticscholar.org/") else ""
-        st.markdown(f"**Paper:** {md(paper.get('title') or '(no title)')} ({paper.get('year') or 'year ?'}) · "
-                    f"DOI {md(paper.get('doi') or '—')}{link}")
-    if details["provenance"]:
-        source = details["provenance"]
-        st.caption(md(f"Abstract source: {source.get('source')} · retrieved {source.get('retrieved_at')} · lookup "
-                      f"{source.get('lookup')}" + (" · paper chosen by you" if source.get("selected_by") == "user" else "")))
-    if row.review_reason:
-        st.markdown(f"**Reason:** {md(row.review_reason)}")
+        links = logic.paper_links(row)  # built from identifiers, never from report URLs
+        st.markdown(f"**Paper found:** {md(paper.get('title') or '(no title)')} ({paper.get('year') or 'year unknown'})"
+                    + (" · " + " · ".join(links) if links else ""))
+    if details["provenance"] and details["provenance"].get("sentence_count"):
+        st.caption(f"Abstract from: {md(logic.source_text(row))}")
+    explanation = logic.reason_text(row.review_reason or row.verdict_reason)
+    if explanation:
+        st.markdown(f"**{'Note' if row.verdict else 'Why not checked'}:** {md(explanation)}")
     if details["candidates"]:
         st.markdown("**Candidates found:**\n" + "\n".join(f"- {md(logic.candidate_label(c))}" for c in details["candidates"]))
     if row.verdict:
@@ -199,8 +199,6 @@ def show_details(details: dict) -> None:
             st.markdown("**Evidence sentences selected by the model:**")
             for item in row.evidence:
                 st.markdown(f"> ({item['sentence_id']}) {md(item['text'])}")
-        else:
-            st.markdown("**No abstract sentence was selected as evidence**, so the verdict is NEI.")
         if row.scores:
             st.markdown("**Raw model scores — uncalibrated, not the chance that the sentence is true:**")
             st.dataframe([{k: round(v, 4) for k, v in row.scores.items()}], hide_index=True)

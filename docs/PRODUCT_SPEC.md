@@ -163,7 +163,8 @@ title only) when there is no DOI and a reliable title; fields
 `paperId,title,abstract,year,authors,externalIds,url`; ≥1.1 s between requests, up to 4 attempts with
 back-off; title candidates checked locally (similarity, year ±1, author surnames).
 An offline abstracts file (`--abstracts`, JSON keyed by DOI) and the local cache let a demo
-run without the network. A second source (e.g. PubMed for biomedical papers) is **P-16**.
+run without the network. **PubMed** (NCBI E-utilities) is the second source (D-067): asked by DOI when Semantic
+Scholar has no abstract, does not know the DOI, or fails; `CITATION_NOT_FOUND` needs "not found" from both.
 
 ## 9. Privacy and local storage (D-045)
 - **Local only.** The app binds to `127.0.0.1`; there are no accounts and no server.
@@ -172,7 +173,8 @@ run without the network. A second source (e.g. PubMed for biomedical papers) is 
   user exports them; exports go to the user's download, nowhere else.
 - **What leaves the laptop:** only DOIs, and — for references without a DOI — the reliably
   extracted paper **title** (D-054; public bibliographic information, not report text) to
-  Semantic Scholar. **Report sentences never leave
+  Semantic Scholar; DOIs (and the PMID PubMed returns) also to **PubMed/NCBI** for abstracts (D-067;
+  no e-mail address sent). **Report sentences never leave
   the laptop** (the D-018 `--search` stretch, which would send them, stays out of the MVP).
 - **Cache:** one SQLite file `<data_dir>/cache/papers.sqlite` (`VERICITE_DATA_DIR`,
   default `data/`), git-ignored, holding only paper metadata and abstracts keyed by DOI or

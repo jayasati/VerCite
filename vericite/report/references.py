@@ -25,6 +25,7 @@ class ReferenceSection:
     start_block: int  # first body block NOT part of the section is everything before this
     entries: tuple[ReferenceEntry, ...]
     warnings: tuple[Warning, ...]
+    body_lines_in_start_block: int = 0  # lines of start_block ABOVE the heading that are still report text
 
 
 def heading_name(text: str) -> str:
@@ -38,19 +39,36 @@ def is_reference_heading(text: str) -> bool:
     return heading_name(text) in HEADING_NAMES
 
 
-def find_section_start(blocks: tuple[Block, ...]) -> tuple[int, int] | None:
-    """(block index, first entry line) of the LAST reference heading, or None.
+def next_line_is_entry(blocks: tuple[Block, ...], position: int, lines: list[str], line_number: int) -> bool:
+    """Does a numbered entry follow line `line_number` (in the same block, or first in the next block)?"""
+    following = [line for line in lines[line_number + 1:] if line.strip()]
+    if not following and position + 1 < len(blocks):
+        following = [line for line in blocks[position + 1].text.split("\n") if line.strip()]
+    return bool(following) and ENTRY.match(following[0]) is not None
+
+
+def find_section_start(blocks: tuple[Block, ...]) -> tuple[int, int | None, int] | None:
+    """(block index, first entry line, body lines before the heading) of the LAST reference heading.
 
     A heading block counts as a whole; for plain text, the heading may be the first line of a
-    paragraph block (no blank line before the entries).
+    paragraph block (no blank line before the entries), or a line inside a paragraph when text
+    was pasted without a blank line before "References" — then only if a numbered entry follows
+    directly, so a stray word "Sources" in the report is never taken for a heading.
     """
     found = []
-    for block in blocks:
-        first_line = block.text.split("\n", 1)[0]
-        if block.kind == HEADING and is_reference_heading(block.text):
-            found.append((block.index, None))
-        elif is_reference_heading(first_line):
-            found.append((block.index, 1))
+    for position, block in enumerate(blocks):
+        lines = block.text.split("\n")
+        if block.kind == HEADING:
+            if is_reference_heading(block.text):
+                found.append((block.index, None, 0))
+            continue
+        if is_reference_heading(lines[0]):
+            found.append((block.index, 1, 0))
+            continue
+        for line_number, line in enumerate(lines[1:], start=1):
+            if is_reference_heading(line) and next_line_is_entry(blocks, position, lines, line_number):
+                found.append((block.index, line_number + 1, line_number))
+                break
     return found[-1] if found else None
 
 
@@ -86,7 +104,7 @@ def parse_reference_section(blocks: tuple[Block, ...]) -> ReferenceSection | Non
     start = find_section_start(blocks)
     if start is None:
         return None
-    start_block, first_line = start
+    start_block, first_line, body_lines = start
     entries, warnings = [], []
     current: tuple[int, list[str], int, int] | None = None  # number, lines, block, line
     unnumbered = 0
@@ -119,4 +137,5 @@ def parse_reference_section(blocks: tuple[Block, ...]) -> ReferenceSection | Non
     elif unnumbered:
         warnings.append(Warning("unnumbered_reference_lines",
                                 f"{unnumbered} line(s) in the reference section are not numbered entries and were ignored."))
-    return ReferenceSection(start_block=start_block, entries=tuple(entries), warnings=tuple(warnings))
+    return ReferenceSection(start_block=start_block, entries=tuple(entries), warnings=tuple(warnings),
+                            body_lines_in_start_block=body_lines)

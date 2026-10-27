@@ -10,6 +10,7 @@ Rules:
 """
 
 from collections import Counter
+from dataclasses import replace
 
 from vericite.report.citations import author_year_mentions, find_markers, sentence_spans, strip_markers
 from vericite.report.document import HEADING, ExtractedDocument
@@ -64,10 +65,23 @@ def reference_warnings(entries, cited: set[int]) -> list[Warning]:
     return warnings
 
 
+def body_blocks(document: ExtractedDocument, section) -> list:
+    """The report text before the reference section. When "References" sat inside a paragraph
+    (pasted without a blank line), the lines above it stay report text; offsets are unchanged
+    because the kept text is a prefix of the block."""
+    if section is None:
+        return list(document.blocks)
+    blocks = list(document.blocks[:section.start_block])
+    if section.body_lines_in_start_block:
+        block = document.blocks[section.start_block]
+        kept = "\n".join(block.text.split("\n")[:section.body_lines_in_start_block])
+        blocks.append(replace(block, text=kept, normalized_text=" ".join(kept.split())))
+    return blocks
+
+
 def map_citations(document: ExtractedDocument) -> ReportMapping:
     section = parse_reference_section(document.blocks)
     entries = section.entries if section else ()
-    body_end = section.start_block if section else len(document.blocks)
     counts = Counter(e.number for e in entries)
     by_number = {e.number: e for e in entries if counts[e.number] == 1}
     known = set(counts) if entries else None
@@ -79,7 +93,7 @@ def map_citations(document: ExtractedDocument) -> ReportMapping:
     cited: set[int] = set()
     author_year_found = duplicate_markers = 0
 
-    for block in document.blocks[:body_end]:
+    for block in body_blocks(document, section):
         if block.kind == HEADING:
             continue
         text = block.normalized_text

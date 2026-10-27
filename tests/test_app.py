@@ -6,6 +6,7 @@ no model weights, no network. Fixtures are synthetic (tests/fixtures/check/).
 import csv
 import io
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -203,10 +204,23 @@ def test_csv_escapes_commas_quotes_newlines_and_greek():
 
 def test_markdown_export_is_readable_and_honest():
     text = logic.export_markdown(fixture_check())
-    assert text.startswith("# VeriCite results — synthetic\\_report\\.md")
-    assert "not calibrated" in text and "No overall accuracy is computed" in text
-    assert "Raw model scores (uncalibrated)" in text and "Evidence (sentence 2)" in text
-    assert "| ABSTRACT_UNAVAILABLE | 1 |" in text
+    assert text.startswith("# VeriCite check of “synthetic\\_report.md”")
+    assert "not calibrated" in text and "**not** a score for how correct the report is" in text
+    # overview table, problems before agreements, uncited sentences last
+    order = [text.index(h) for h in ("## At a glance", "## Check these first", "## Supported by the cited abstract",
+                                     "## Sentences without a citation (not checked)", "## About this check")]
+    assert order == sorted(order)
+    assert "| 2 | Drug X raised systolic blood pressure in adults. | [2] | CONTRADICTS |" in text
+    assert text.index("Contradicted by the cited abstract") < text.index("Abstract not available")
+    # verifiable: links built from identifiers, the abstract's real source, plain-language reasons
+    assert "[DOI](https://doi.org/10.1234/fake.1102)" in text
+    assert "**Abstract from:** your abstracts file" in text
+    assert "**Verdict: CONTRADICTS**" in text and "> (2) Systolic blood pressure fell by 8 mmHg" in text
+    assert "**Why not checked:** The paper was found, but neither Semantic Scholar nor PubMed has its abstract." in text
+    assert "evidence_selected" not in text and "no_identifier" not in text  # no internal codes shown
+    # readable: ordinary punctuation is not escaped
+    for noise in ("\\.", "\\-", "\\(", "\\:", "\\[1\\]"):
+        assert noise not in text
 
 
 USER_NAME = Path.home().name  # appears in every path under the home folder, in any escaping
@@ -257,15 +271,19 @@ def test_csv_neutralises_formula_cells():  # review R3
 INJECTION = '![x](http://example.invalid/p.png) [click](http://example.invalid) $e=mc^2$ # Heading | cell'
 
 
+LIVE_LINK = re.compile(r"(?<!\\)\]\(http://example\.invalid")  # "](" not escaped = a working link or image
+
+
 def test_markdown_escaping_blocks_links_images_math_and_tables():  # review R4
-    escaped = logic.md(INJECTION)
-    for raw in ("![", "](", "[click]", " $e", " # ", " | "):
+    escaped = logic.md(INJECTION + " <img src=x>")
+    assert not LIVE_LINK.search(escaped)
+    for raw in (" $e", " | "):
         assert raw not in escaped
+    assert not re.search(r"(?<!\\)<img", escaped)  # HTML tag stays text
     text = f"{INJECTION} Drug X works [1].\n\n## References\n\n1. Doe, J. (2020). \"A trial\". https://doi.org/10.1234/fake.1101\n"
     _, mapping, _ = logic.read_upload("i.md", text.encode("utf-8"))
     check = logic.run_verification(logic.run_lookup(mapping, offline_resolver()), FakePipeline(), MODELS_OK)
-    export = logic.export_markdown(check)
-    assert "![" not in export and "](http" not in export
+    assert not LIVE_LINK.search(logic.export_markdown(check))
 
 
 def test_cache_path_shown_relative_and_clear(tmp_path):
@@ -360,7 +378,7 @@ def test_page_shows_report_text_escaped(app):  # review R4
     button(app, "verify").click()
     app.run()
     shown = " ".join(m.value for m in app.markdown) + " ".join(e.label for e in app.expander)
-    assert "Drug X works" in shown and "![" not in shown and "](http" not in shown
+    assert "Drug X works" in shown and not LIVE_LINK.search(shown)
 
 
 def test_page_changed_choice_clears_old_results(app, monkeypatch):  # review R6

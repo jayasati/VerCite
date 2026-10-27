@@ -1,0 +1,51 @@
+# VeriCite — keep data, models, secrets and environments out of Git.
+# See docs/ARCHITECTURE.md "Folders" for what is source vs generated.
+
+# ---------- Data (downloaded or generated; never commit) ----------
+data/raw/
+data/processed/
+data/interim/
+
+# ---------- Models and training outputs ----------
+checkpoints/
+models/
+runs/
+wandb/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# ---------- Generated reports (commit only the hand-written summaries in docs/) ----------
+reports/generated/
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ---------- Secrets ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kaggle.json
+
+# ---------- OS / editor ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

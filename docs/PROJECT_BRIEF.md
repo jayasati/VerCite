@@ -1,0 +1,46 @@
+# VeriCite — Project Brief
+
+*Status: scope approved 2026-10-27 with changes D-003…D-008 (see docs/DECISIONS.md).*
+
+## In one paragraph
+Research assistants write answers with citations, but a citation can point at a paper
+that does not actually say what the sentence claims. VeriCite takes one answer sentence
+and the abstract of the paper it cites, picks out the abstract sentences that matter,
+and says whether the abstract **SUPPORTS** the sentence, **CONTRADICTS** it, or does not
+give **NOT ENOUGH INFO** (NEI). It shows the chosen evidence sentences so a human can
+check the decision.
+
+## Users
+- A student or researcher who has a sentence and the abstract it cites, and wants to
+  know whether to trust the citation or check it by hand.
+- The project team and examiners, who need reproducible evaluation numbers.
+
+## Approved scope
+1. Data preparation: SciFact (training + main evaluation), HealthVer (cross-domain test).
+2. Rationale selector: fine-tuned DeBERTa-v3-base, (claim, sentence) -> evidence prob.;
+   top ≤3 sentences above a validation-tuned threshold.
+3. Label predictor: fine-tuned DeBERTa-v3-base, (claim, evidence) -> 3 labels.
+4. Open-retrieval setting: BM25 over the SciFact corpus to find candidate abstracts.
+5. Evaluation: official SciFact **dev** split as the held-out set (once, at the end),
+   HealthVer cross-domain, simple baselines for comparison.
+6. Demonstration: a command-line `predict` tool over (claim, abstract). Whether a
+   minimal local API/page is added is undecided (P-5).
+
+Compute: **laptop only** (Option A, D-003), with a measured go/no-go gate in Phase 2.
+
+## Explicit exclusions
+- Full-text, table or figure checking (abstracts only).
+- Building or integrating with a research assistant (D-004).
+- Cloud GPU training (D-003).
+- A second frontend, extra dashboards, microservices, queues, vector DBs, agent frameworks.
+- Claims of calibrated confidence or of general-domain accuracy.
+
+## Limitations to state everywhere results appear
+- Checks abstracts only; a paper may support a claim in its full text but not abstract.
+- Training data is biomedical; behaviour on other domains (e.g. computer science
+  topics) is untested until measured.
+- Model confidence is not calibrated probability.
+- Predictions can be wrong; VeriCite is a reading aid, not a judge.
+
+## Open questions for the team
+See "Questions requiring approval" in `docs/PROJECT_STATE.md`.

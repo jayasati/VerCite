@@ -1,0 +1,43 @@
+# VeriCite — instructions for every Claude Code session
+
+Read `docs/PROJECT_STATE.md` first. Do only the phase it names as `next_allowed_phase`,
+and only after the team has approved it.
+
+## What VeriCite is
+Checks whether a cited paper's **abstract** supports the answer sentence linked to that
+citation. Labels: SUPPORTS / CONTRADICTS / NEI. Two stages:
+1. Rationale selector: (claim, one abstract sentence) -> P(evidence). Keep at most 3
+   sentences above a threshold tuned on the **validation** split.
+2. Label predictor: (claim, selected evidence) -> SUPPORTS / CONTRADICTS / NEI.
+
+## Invariants (do not break without a dated entry in docs/DECISIONS.md)
+- Work in small phases. Stop at the end of each phase and wait for approval.
+- VeriCite is a **standalone verifier** (D-004). Do not build or integrate with a
+  research assistant; do not read or modify `../autoresearch-ai` or `../CiteTrace`.
+- Compute mode A: laptop only (RTX 3050, 4 GB). Python 3.11 venv at `.venv/`.
+- No microservices, Kubernetes, Kafka, Celery, agent frameworks, vector DBs,
+  distributed systems or extra dashboards without explicit approval.
+- No new dependency without a written reason the stdlib/current deps are insufficient.
+- Never start full model training, and never use cloud GPUs (Kaggle/Colab), unless
+  `compute_mode` in docs/PROJECT_STATE.json allows it.
+- The final held-out split is the **official SciFact dev split** (D-005), untouched
+  until the final evaluation phase. Development and threshold tuning use only the
+  validation split carved from official train.
+- NEI label-predictor examples never use empty evidence: sample 1–3 sentences from the
+  cited abstract.
+- No hard-coded keys, credentials, machine paths or dataset locations (use config/env).
+- Never commit datasets, weights, secrets, venvs or large generated files.
+- Never invent data, outputs, scores, results or completed work. Record only what
+  was actually run, in docs/TEST_LOG.md.
+- Every feature has a test or a documented manual verification step.
+- Code is for final-year students: small functions, descriptive names, comments only
+  where logic is non-obvious.
+
+## Stated limitations (keep in UI and reports)
+Abstracts only (not full text, tables, figures); trained on biomedical data;
+confidence is not calibrated; predictions can be wrong.
+
+## Closing a phase
+Update: docs/PROJECT_STATE.md + .json, docs/TEST_LOG.md, docs/DECISIONS.md (if any
+decision), docs/PHASE_REPORTS/PHASE_XX.md, docs/NEXT_PHASE_PROMPT.md (write it, never
+run it).

@@ -2,7 +2,7 @@
 
 *Only approved decisions go here. See docs/DECISIONS.md for why.*
 
-## Current actual state (2026-10-27, end of Phase 5)
+## Current actual state (2026-10-27, end of Phase 6)
 - `VerCite/` is a Git repository (branch `main`, no remote).
 - VeriCite is a **standalone verifier** (D-004). It does not integrate with any
   research assistant; it takes (claim sentence, abstract text) as input.
@@ -24,12 +24,15 @@
     `vericite/train_rationale.py` (gate, smoke, training), `vericite/evaluation/
     rationale_threshold.py` (shared ≤3-sentence selection + threshold tuning),
     `configs/rationale_selector.json` — Phase 4.
-  - `tests/`: 96 tests on synthetic fixtures (CPU only); tiny-model helpers in `tests/conftest.py`;
+  - `tests/`: 118 tests on synthetic fixtures (CPU only); tiny-model helpers in `tests/conftest.py`;
     `test_repo_hygiene.py` guards `.gitignore` (D-033).
   - `vericite/models/label.py` (label predictor, `LabelPredictor`), `vericite/train_label.py`,
     `vericite/label_experiment.py` (two-mode evaluation + pipeline), `vericite/training_utils.py`,
     `vericite/evaluation/label_inputs.py`, `configs/label_predictor.json` — Phase 5.
   - Both models trained; checkpoints in `checkpoints/finetuned/` (outside Git).
+  - `vericite/pipeline.py` (`VeriCitePipeline`: the two models composed, D-038),
+    `vericite/pipeline_experiment.py` (`evaluate-pipeline`), `vericite/text.py`
+    (sentence splitter for non-SciFact text) — Phase 6.
 
 ```
 data/raw/ --(scifact.load_*, validate)--> Claims + Corpus

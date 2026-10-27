@@ -4,44 +4,39 @@
 
 | Field | Value |
 |---|---|
-| Current phase | **5 — Label predictor and two-stage pipeline** |
-| Phase status | **APPROVED** (D-034) |
-| Scope | Standalone two-stage verifier + Phase 6 `verify-report` (D-004, D-017, D-018) |
-| Compute mode | **A — laptop only** (D-025); both models trained on the RTX 3050 |
+| Current phase | **6 — Two-model pipeline and its validation** |
+| Phase status | **COMPLETED_WAITING_FOR_APPROVAL** |
+| Scope | Standalone two-stage verifier + Phase 7 `verify-report` (D-004, D-017, D-018) |
+| Compute mode | **A — laptop only** (D-025) |
 | Python | 3.11.9 `.venv`; torch 2.14.1+cu130, transformers 5.21.0, sentencepiece 0.2.2, scikit-learn 1.9.1 |
-| Pretrained | `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` @ `6f5cf0a`, read-only (D-021) |
-| Held-out split | official SciFact dev, untouched until final evaluation (D-005) |
-| Next allowed phase | **Phase 6 — demo: `predict` + `verify-report`** (needs P-5) |
-| Git | branch `main`, no remote; Phase 5 `25efb2c` (complete; verified by a clean clone) |
+| Models in use | selector `checkpoints/finetuned/phase4_rationale_selector_seed42` (threshold 0.15); label predictor `checkpoints/finetuned/phase5_label_predictor_seed42` |
+| Locked until Phase 8 | official SciFact dev (D-005) **and** HealthVer test (D-037) |
+| Next allowed phase | **Phase 7 — demo commands**, after approval and P-5 |
+| Git | branch `main`, no remote; last commit `10102ad`. Phase 6 **not committed**. |
 
-## Phase plan
-0 audit ✔ · 1 foundation ✔ · 2 data + examples ✔ · 3 evaluation + baselines + BM25 ✔ ·
-4 gate + rationale selector ✔ · 5 label predictor + pipeline ✔ ·
-6 demo: `predict` + `verify-report` (stretch: `--search`) · 7 final evaluation
-(SciFact dev, HealthVer, real-report set D-028)
+## Phase plan (D-037)
+0 audit ✔ · 1 foundation ✔ · 2 data ✔ · 3 evaluation + baselines + BM25 ✔ · 4 selector ✔ ·
+5 label predictor ✔ (+ P-12 run, not adopted) · 6 pipeline + validation ✔ (awaiting
+approval) · 7 demo: `predict` + `verify-report` (stretch `--search`) · 8 final evaluation
+(SciFact dev, HealthVer test, real-report set D-028)
 
 ## Completed work
-- Phases 0–4: see their reports.
-- Phase 5: canonical label mapping, label predictor (one run, 4.75 min), two-mode
-  evaluation vs NLI-transfer, full pipeline with official metrics (`PHASE_05.md`).
+- Phases 0–5: see their reports.
+- Phase 6: `VeriCitePipeline`, sentence splitter, `evaluate-pipeline` with four labelled
+  settings; byte-identical re-run; real worked example (`PHASE_06.md`).
 
 ## Test evidence
-`python -m pytest` → 100 passed (TEST_LOG run 64). Both checkpoints reload and reproduce
-their validation predictions exactly (runs 46, 55).
+`python -m pytest` → 118 passed (TEST_LOG run 73). Evaluation reproducible (run 71).
 
-## Actual results — our validation split (not held-out; epochs/threshold chosen on it)
-- Rationale selector: F1 0.618 (TF-IDF 0.360).
-- Label predictor, **gold evidence**, macro-F1: majority 0.198 · TF-IDF 0.504 ·
-  NLI-transfer 0.641 · **fine-tuned 0.866**.
-- Label predictor, **selected evidence**, macro-F1: NLI-transfer 0.696 · **fine-tuned 0.799**.
-- Full pipeline, abstract-rationalized F1: TF-IDF 0.314 · NLI-transfer 0.612 ·
-  **fine-tuned 0.732**.
-- P-12 hard-NEI run: pipeline 0.707 (kept current 0.732); over-cautious (D-036).
-- Weaknesses measured: 12 missed selections; "hard NEI" 13 of 16; over-confident
-  probabilities; validation memory peak 3,662 MiB (limit 3,686).
+## Actual results (validation / HealthVer DEV — not held-out)
+- A SciFact validation, oracle: abstract-rationalized F1 **0.732** (= Phase 5).
+- B SciFact validation, BM25 top-3: **0.486** (P 0.402, R 0.614); hit_one@3 0.914.
+- C1 HealthVer dev, given evidence, macro-F1: fine-tuned **0.574** · NLI-transfer 0.480 ·
+  TF-IDF 0.355 · majority 0.145.
+- C2 HealthVer dev, full pipeline: macro-F1 **0.456**; selector kept nothing for 1,588 of
+  1,917 snippets (cross-domain bottleneck).
 
 ## Blockers / decisions needed
-- P-12 done (D-035/D-036): hard-NEI run scored 0.707 < 0.732 → current label predictor kept.
-- **P-5** web page or command line only — decide before Phase 6.
-- Optional: one more selector run. Team tasks: real-report set (D-028), PowerShell
-  check, Git remote / checkpoint backup (two 746 MB checkpoints exist only on this laptop).
+- **P-5** before Phase 7: command line only, or also a minimal local web page.
+- Team tasks: real-report set (D-028) committed before Phase 8; PowerShell setup check;
+  backup of the two model checkpoints (only on this laptop); optional Git remote.

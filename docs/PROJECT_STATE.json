@@ -1,13 +1,13 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 5,
-  "phase_name": "Label predictor and two-stage pipeline",
-  "phase_status": "APPROVED",
+  "current_phase": 6,
+  "phase_name": "Two-model pipeline and its validation",
+  "phase_status": "COMPLETED_WAITING_FOR_APPROVAL",
   "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI and verify-report command for generated reports (D-017). No research-assistant integration.",
   "compute_mode": "A_laptop_only",
   "compute_gate": "Start of Phase 4: pass if peak VRAM < 3.6 GB and projected <= 3 h per model; on failure stop and escalate (D-022), no automatic model switch",
   "python": "3.11.9 via py -3.11, venv at .venv",
-  "held_out_split": "official SciFact dev (300 claims); test split confirmed unlabelled (0/300 rows with evidence)",
+  "held_out_split": "official SciFact dev AND HealthVer test, both locked until Phase 8 (D-005, D-037)",
   "phase_plan": {
     "0": "audit",
     "1": "foundation",
@@ -15,8 +15,9 @@
     "3": "evaluation code (official metric ports), baselines, BM25",
     "4": "compute gate, then rationale selector",
     "5": "label predictor + pipeline",
-    "6": "demo: predict CLI + verify-report (D-017); stretch goal: verify-report --search for uncited sentences (D-018)",
-    "7": "final evaluation: SciFact dev (once), HealthVer, real-report set (D-028)"
+    "6": "pipeline module + validation evaluation (oracle, BM25 top-3, HealthVer dev) (D-037)",
+    "7": "demo: predict + verify-report (D-017), stretch --search (D-018); P-5 web page",
+    "8": "final evaluation: SciFact dev once, HealthVer test once, real-report set (D-028)"
   },
   "completed_phases": [
     0,
@@ -24,7 +25,8 @@
     2,
     3,
     4,
-    5
+    5,
+    6
   ],
   "approved_phases": [
     0,
@@ -35,19 +37,12 @@
     5
   ],
   "changed_files": [
-    "vericite/models/label.py",
-    "vericite/train_label.py",
-    "vericite/label_experiment.py",
-    "vericite/training_utils.py",
-    "vericite/evaluation/label_inputs.py",
-    "vericite/labels.py",
+    "vericite/pipeline.py",
+    "vericite/pipeline_experiment.py",
+    "vericite/text.py",
     "vericite/__main__.py",
-    "vericite/train_rationale.py",
-    "vericite/baseline_experiment.py",
-    "configs/label_predictor.json",
-    "tests/test_label_model.py",
-    "tests/conftest.py",
-    "tests/test_rationale_model.py",
+    "tests/test_pipeline.py",
+    "tests/test_text.py",
     "README.md",
     "CLAUDE.md",
     "docs/ARCHITECTURE.md",
@@ -56,17 +51,7 @@
     "docs/PROJECT_STATE.md",
     "docs/PROJECT_STATE.json",
     "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_05.md",
-    ".gitignore",
-    "tests/test_repo_hygiene.py",
-    "vericite/models/__init__.py",
-    "vericite/models/pretrained.py",
-    "vericite/models/rationale.py",
-    "vericite/models/label.py",
-    "vericite/data/examples.py",
-    "vericite/data/prepare.py",
-    "configs/label_predictor_hard_nei.json",
-    "tests/test_examples.py"
+    "docs/PHASE_REPORTS/PHASE_06.md"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -210,6 +195,18 @@
       "phase": 5,
       "command": "P-12 hard-NEI train + evaluate",
       "result": "pipeline 0.707 < 0.732; current model kept"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 6,
+      "command": "python -m vericite evaluate-pipeline (x2)",
+      "result": "exit 0; byte-identical outputs"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 6,
+      "command": "python -B -m pytest (CPU)",
+      "result": "118 passed in 11.13s"
     }
   ],
   "actual_results": {
@@ -414,6 +411,44 @@
         "selected": "11 of 102 (current 5)",
         "gold": "20 of 114 (current 5)"
       }
+    },
+    "phase6_pipeline": {
+      "note": "A/B: OUR validation split; C: HealthVer DEV. Not held-out results.",
+      "experiment_dir": "reports/generated/experiments/phase6_pipeline_evaluation",
+      "A_oracle": {
+        "abstract_rationalized_f1": 0.732,
+        "precision": 0.745,
+        "recall": 0.719,
+        "abstract_label_only_f1": 0.804,
+        "sentence_selection_f1": 0.61,
+        "sentence_label_f1": 0.573,
+        "equals_phase5": true
+      },
+      "B_bm25_top3": {
+        "abstract_rationalized_f1": 0.486,
+        "precision": 0.402,
+        "recall": 0.614,
+        "abstract_label_only_f1": 0.514,
+        "sentence_selection_f1": 0.417,
+        "sentence_label_f1": 0.387,
+        "hit_one_at_3": 0.914
+      },
+      "C1_healthver_dev_given_evidence_macro_f1": {
+        "fine_tuned": 0.574,
+        "nli_transfer": 0.48,
+        "tfidf": 0.355,
+        "majority": 0.145
+      },
+      "C2_healthver_dev_pipeline": {
+        "macro_f1": 0.456,
+        "accuracy": 0.595,
+        "no_evidence_selected": "1588 of 1917"
+      },
+      "fingerprints": {
+        "selector_sha256": "c6472ba0bd701a91d1fdc2d87de9854127b9f2eebb4d4714c1bd2ea4d6b0cbb3",
+        "label_predictor_sha256": "174a806c51ef5dc907744ebf84e845fa04ace6e2a53f766bae243b051f7c176f",
+        "raw_manifest_sha256": "53a63e5183e3d425bb8a09497f6d23a63f746280b540cd2c18b724ffeb20e7bb"
+      }
     }
   },
   "blockers": [],
@@ -456,19 +491,21 @@
     "D-033",
     "D-034",
     "D-035",
-    "D-036"
+    "D-036",
+    "D-037",
+    "D-038"
   ],
   "pending_decisions": [
     "P-5 demo web page (decide before Phase 6)",
     "Optional: one more selector run (2 epochs, schedule completed)"
   ],
-  "git_commit_if_any": "25efb2c (Phase 5, complete repository); 0782156 (Phase 4, lacks vericite/models, D-033) and earlier",
+  "git_commit_if_any": "10102ad (P-12) and earlier; Phase 6 not committed",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": 6,
+  "next_allowed_phase": null,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
@@ -511,5 +548,6 @@
     "Run README setup in PowerShell",
     "Set up a private Git remote / back up checkpoints"
   ],
-  "label_predictor_in_use": "checkpoints/finetuned/phase5_label_predictor_seed42"
+  "label_predictor_in_use": "checkpoints/finetuned/phase5_label_predictor_seed42",
+  "next_phase_after_approval": 7
 }

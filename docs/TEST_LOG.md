@@ -262,3 +262,14 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 65 | `python -B -m vericite train-label --config configs/label_predictor_hard_nei.json` | exit 0, 4.86 min; per-epoch gold macro-F1 0.813 / 0.802 / 0.803 / **0.818** / 0.809; best epoch 4; peak 3,014 MiB (eval batch 16) |
 | 66 | `python -B -m vericite evaluate-label --label-model phase5b_label_predictor_hard_nei_seed42 --name phase5b_label_evaluation_hard_nei_seed42` | exit 0; NLI-transfer results identical to run 53; fine-tuned gold macro-F1 0.818, selected 0.776; pipeline abstract-rationalized F1 0.707 (P 0.752, R 0.667) |
 | 67 | per-pair comparison with run 53 | hard-NEI errors 13 → 10 of 16; real evidence called NEI 5 → 11 of 102 (selected), 5 → 20 of 114 (gold) → keep current model (D-036) |
+
+## 2026-10-27 — Phase 6 (pipeline + validation evaluation)
+
+| # | Command | Result |
+|---|---|---|
+| 68 | reload both checkpoints; rescore validation | selector max diff 0.0, F1 0.6175, threshold 0.15; label predictor reproduces 187/187 recorded predictions; processed files and 4 raw downloads verified |
+| 69 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest tests/test_pipeline.py tests/test_text.py` | 18 passed |
+| 70 | `python -B -m vericite evaluate-pipeline` | exit 0, 3 min 23 s. A oracle: rationalized F1 0.732 (= Phase 5 on all 12 official metrics); B BM25 top-3: 0.486 (P 0.402, R 0.614), hit_one@3 0.914; C1 HealthVer dev given evidence macro-F1: fine-tuned 0.574, NLI-transfer 0.480, TF-IDF 0.355, majority 0.145; C2 pipeline macro-F1 0.456, no evidence selected 1,588/1,917. Fingerprints: selector model.safetensors `c6472ba0bd701a91d1fdc2d87de9854127b9f2eebb4d4714c1bd2ea4d6b0cbb3`, label predictor `174a806c51ef5dc907744ebf84e845fa04ace6e2a53f766bae243b051f7c176f`, raw manifest `53a63e5183e3d425bb8a09497f6d23a63f746280b540cd2c18b724ffeb20e7bb`, code commit 10102ad + uncommitted Phase 6 files |
+| 71 | second `evaluate-pipeline`; `sha256sum -c` | metrics.json `d4b0ef02ebb6be281b2eebd09cfede30e1062810b428d34c0ea9f58e8cd7e6a3`, predictions.jsonl `90d580c5ff10615fc6b0dab205687e9facd84c31c9ed1df35ac6aac85d008d15`: both OK (byte-identical) |
+| 72 | worked example via `VeriCitePipeline.verify` (claim 242, doc 2212067) | sentences 3 (0.953) and 5 (0.823) kept; CONTRADICTS 0.9986; equals recorded prediction |
+| 73 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest`; `vericite info` | 118 passed in 11.13s; heavy ML modules loaded: none |

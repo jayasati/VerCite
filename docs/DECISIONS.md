@@ -452,6 +452,24 @@ an entry; add a new one that supersedes it.
 - **Consequence:** hard NEI remains a reported limitation. A milder variant (e.g. mixing
   random and hard NEI) would be a new experiment and a new decision; not planned.
 
+## D-037 — Phase re-sequencing; HealthVer dev now, HealthVer test locked (2026-10-27, team Phase 6 prompt)
+- **Context:** The team's Phase 6 prompt is "compose the two models into one pipeline and
+  evaluate on validation (oracle + BM25) and HealthVer". The saved plan had Phase 6 = demo.
+- **Chosen:** Phase 6 = pipeline + validation evaluation; **Phase 7 = demo commands**
+  (`predict`, `verify-report`, stretch `--search`; P-5 still decides on a web page);
+  **Phase 8 = final evaluation** (official SciFact dev once, **HealthVer test** once, the
+  real-report set D-028). D-013 left the HealthVer split open; now: **dev** for development
+  numbers, **test** locked like SciFact dev. Never tune on HealthVer.
+
+## D-038 — Pipeline contract and Phase 6 evaluation settings (2026-10-27, Phase 6)
+- `VeriCitePipeline.verify(claim, sentences)` (no framework): selector → threshold 0.15 →
+  best ≤ 3 → label predictor; none kept → NEI with reason `no_evidence_selected` and no
+  label-model call; malformed input → `ValueError`; missing checkpoint → `PipelineLoadError`.
+- Settings, each labelled in every output: A oracle (cited abstracts), B BM25 top-3
+  (k = 3 pre-set; hit_one@3 0.914 in Phase 3), C1 HealthVer dev given evidence, C2 HealthVer
+  dev full pipeline. HealthVer snippets are split by `vericite/text.py` (simple rule-based).
+- No re-tuning for HealthVer (the selector's low acceptance there is reported, not fixed).
+
 ## Pending decisions (need team approval; not decided)
 - P-5 Demonstration interface: the command-line tools are settled (D-017); still open
   is whether to also add a minimal local web page. Decide before Phase 6.

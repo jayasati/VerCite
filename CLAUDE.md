@@ -51,6 +51,8 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
   `train-rationale` (config: configs/rationale_selector.json)
 - Label predictor: `smoke-label`, `train-label`, `evaluate-label` (config:
   configs/label_predictor.json). Label ids only from `LABEL_TO_ID` in vericite/labels.py.
+- Pipeline: `vericite/pipeline.py` `VeriCitePipeline`; `python -m vericite evaluate-pipeline`.
+- Locked until the final phase (D-005, D-037): official SciFact dev AND HealthVer test.
 - Pretrained weights in checkpoints/pretrained/ are read-only and never overwritten (D-021).
 - Metrics are official SciFact ports (`vericite/evaluation/`); never substitute plain
   accuracy or rename metrics. See docs/EVALUATION.md.

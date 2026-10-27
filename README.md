@@ -4,8 +4,8 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 5 — both models trained (rationale selector + label predictor) and
-> evaluated on our validation split. Demo commands come in Phase 6. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 6 — the two models run as one pipeline, evaluated on our validation
+> split and HealthVer dev. Demo commands come in Phase 7. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -81,6 +81,14 @@ python -m vericite smoke-label      # tiny end-to-end check, keeps no weights
 python -m vericite train-label      # saves checkpoints/finetuned/phase5_label_predictor_seed42/
 python -m vericite evaluate-label   # gold vs selected evidence, NLI-transfer vs fine-tuned, full pipeline
 ```
+
+### Pipeline evaluation (Phase 6, GPU, ~3.5 min)
+
+```bash
+python -m vericite evaluate-pipeline   # oracle + BM25 top-3 (validation), HealthVer dev
+```
+
+In Python: `VeriCitePipeline.load(selector_dir, label_dir).verify(claim, sentences)`.
 
 ### Baselines (validation split only, CPU, a few seconds)
 

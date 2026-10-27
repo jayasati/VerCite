@@ -111,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     evaluate_label = commands.add_parser("evaluate-label", help="Phase 5 comparison: gold vs selected evidence, NLI-transfer vs fine-tuned")
     evaluate_label.add_argument("--label-model", help="folder name under checkpoints/finetuned/")
     evaluate_label.add_argument("--name", help="output folder name under reports/generated/experiments/")
+    commands.add_parser("evaluate-pipeline", help="Phase 6: two-model pipeline on validation (oracle + BM25) and HealthVer dev")
     commands.add_parser("train-rationale", help="train the rationale selector (validation split only)")
 
     args = parser.parse_args(argv)
@@ -135,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "evaluate-label":
         options = {"label_model": args.label_model, "name": args.name}
         return run_json("vericite.label_experiment", "run_label_evaluation", **{k: v for k, v in options.items() if v})
+    if args.command == "evaluate-pipeline":
+        return run_json("vericite.pipeline_experiment", "run_pipeline_evaluation")
     if args.command == "train-rationale":
         return train_rationale()
     return 1

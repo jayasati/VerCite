@@ -1,0 +1,7 @@
+{"id": 1, "evidence": {"11": {"sentences": [1, 11, 13], "label": "SUPPORT"}, "16": {"sentences": [18, 20], "label": "CONTRADICT"}}}
+{"id": 2, "evidence": {"20": {"sentences": [3], "label": "SUPPORT"}}}
+{"id": 3, "evidence": {"30": {"sentences": [0], "label": "SUPPORT"}}}
+{"id": 4, "evidence": {"40": {"sentences": [0, 1, 2, 3], "label": "SUPPORT"}}}
+{"id": 5, "evidence": {}}
+{"id": 6, "evidence": {"60": {"sentences": [4, 5, 6, 1], "label": "SUPPORT"}}}
+{"id": 7, "evidence": {}}

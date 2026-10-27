@@ -97,7 +97,7 @@ Lesson: for mutation checks, run with `python -B` or clear `__pycache__` after r
 | 26a | clear `__pycache__`; `python -B -m pytest` | 44 passed in 0.34s |
 | 26b | `PYTHONHASHSEED=0 python -B -m vericite prepare`, then `PYTHONHASHSEED=999` same, `sha256sum -c` | 5/5 OK; stats.json output identical; empty evidence 0 / 0; train weights `{1: 717, 2: 45, 3: 5}`; train NEI sizes 266/14/2; validation NEI sizes 67/6 |
 
-Processed-file SHA-256 (seed 42, run 26 — **current**):
+Processed-file SHA-256 (seed 42, run 26 — **current**; re-verified at Phase 3 start):
 ```
 2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45  split.json              (same as run 25)
 8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8  train_label.jsonl       (changed by D-015)
@@ -120,4 +120,64 @@ tests\test_scifact_loader.py ........                                    [ 87%]
 tests\test_split.py .....                                                [100%]
 
 ============================= 40 passed in 0.36s ==============================
+```
+
+## 2026-10-27 — Phase 3 (evaluation code, baselines, BM25)
+
+**Environment:** same laptop; Git Bash; `.venv` Python 3.11.9 with pytest 8.4.2,
+scikit-learn 1.9.1, numpy 2.4.6, scipy 1.17.1 (no PyTorch). Reference environment
+(scratchpad, outside the repo): Python 3.11.9 venv with jsonlines, pandas 3.1.0,
+scikit-learn 1.5.2. Reference code: `allenai/scifact` @ 68b98a56d93e0f9da0d2aab4e6c3294699a0f72e,
+`allenai/scifact-evaluator` @ 66feffc5b2cc9e28e3ce3b8c9e824c3c642981eb (both read before running).
+
+| # | Command | Result |
+|---|---|---|
+| — | `python -B -m pytest tests/test_scifact_metrics.py` | 12 passed |
+| 27a | `python -B scripts/compare_reference_metrics.py --scifact <ref>/scifact --evaluator <ref>/scifact-evaluator --reference-python <refenv>/python.exe` with scikit-learn 1.9.1 in refenv | eval.py: 12/12 OK; rationale_selection.py: 3/3 OK; label_prediction.py **crashed**: `AttributeError: 'float' object has no attribute 'round'` (reference script vs new scikit-learn) |
+| 27b | refenv: `pip install scikit-learn==1.5.2` (repo pins 0.22.2, no Python 3.11 build); same command | exit 0, **ALL MATCH: 30 OK, 0 BAD** (output below) |
+| — | `python -B -m pytest tests/test_bm25.py tests/test_baselines.py` | 5 passed; 5 passed |
+| 28 | `sha256sum` processed files; `grep -rln claims_dev vericite scripts` | match run 26; only `vericite/data/prepare.py` references the dev file |
+| 29 | `python -B -m vericite baselines` | exit 0, ~5 s; metrics in PHASE_03.md |
+| 30 | re-run (also with `PYTHONHASHSEED=5`) after adding the supplementary BM25 view and README; `sha256sum -c` | 5/5 outputs identical |
+| 31 | `python -B -m pytest` | **66 passed** in 1.90s |
+
+Reference comparison output (run 27b, values as printed):
+```
+== 1. Pipeline metrics (scifact-evaluator/evaluator/eval.py)
+  OK  abstract_label_only_f1          reference=0.4615384615384615   ours=0.4615384615384615
+  OK  abstract_label_only_precision   reference=0.5                  ours=0.5
+  OK  abstract_label_only_recall      reference=0.42857142857142855  ours=0.42857142857142855
+  OK  abstract_rationalized_f1        reference=0.30769230769230765  ours=0.30769230769230765
+  OK  abstract_rationalized_precision reference=0.3333333333333333   ours=0.3333333333333333
+  OK  abstract_rationalized_recall    reference=0.2857142857142857   ours=0.2857142857142857
+  OK  sentence_label_f1               reference=0.4444444444444445   ours=0.4444444444444445
+  OK  sentence_label_precision        reference=0.4                  ours=0.4
+  OK  sentence_label_recall           reference=0.5                  ours=0.5
+  OK  sentence_selection_f1           reference=0.5185185185185186   ours=0.5185185185185186
+  OK  sentence_selection_precision    reference=0.4666666666666667   ours=0.4666666666666667
+  OK  sentence_selection_recall       reference=0.5833333333333334   ours=0.5833333333333334
+== 2. Rationale selection (scifact/verisci/evaluate/rationale_selection.py)
+{'precision': 0.4666666666666667, 'recall': 0.5833333333333334, 'f1': 0.5185185185185186}
+  OK  precision / recall / f1 (3 values identical)
+== 3. Label prediction (scifact/verisci/evaluate/label_prediction.py; prints 4 decimals)
+Accuracy 0.5 | Macro F1 0.5222 | Macro F1 w/o NEI 0.45
+F1 [C N S] [0.5 0.6667 0.4] | Precision [0.5 1. 0.3333] | Recall [0.5 0.5 0.5]
+Confusion Matrix [[1 0 1] [0 1 1] [1 0 1]]
+  OK  accuracy, macro_f1, macro_f1_without_nei, 9 per-class values, confusion_matrix
+== 4. Abstract retrieval (scifact/verisci/evaluate/abstract_retrieval.py; prints 4 decimals)
+Hit one: 0.7143 | Hit all: 0.5714
+  OK  hit_one, hit_all
+ALL MATCH
+```
+(Section 1–2 lines copied verbatim; sections 3–4 condensed onto fewer lines; full
+per-value lines were all `OK`.) Scope: toy fixtures only — the evaluator's own fixture
+is official dev data and was not used.
+
+Experiment output SHA-256 (`phase3_baselines_seed42`, run 30):
+```
+094ae39ee15ffb2b63bbdb967c687dee095c1990e2085e764f6279f7fa3819b8  bm25_retrieval.jsonl
+e561de35454863494612d5b2e1d5584d81e520e9f96173b3287115ac4a3b5302  label_predictions.jsonl
+085e3efaa602c2726e99fb7b15d6638043dca35fac1c99c032902fde45354e6a  pipeline_predictions.jsonl
+5ab142c91b77eb95bdab71ad12eab2a0f1ddc441ed20e586a20d86dec5ab0182  rationale_predictions.jsonl
+ce83c5304c7c375580327bb738863d73abd28cfa3ac220da0794e21d30fafd43  metrics.json
 ```

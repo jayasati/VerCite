@@ -1,0 +1,8 @@
+# VeriCite runtime dependencies.
+#
+# scikit-learn (Phase 3, D-019): TF-IDF vectorisation and logistic regression for the
+# non-neural baselines. Writing and testing these by hand would be more code and more
+# room for bugs than one well-tested library. It brings numpy and scipy with it.
+# Only vericite/baselines.py and vericite/baseline_experiment.py import it; the
+# metrics and data code stay standard-library only.
+scikit-learn==1.9.1

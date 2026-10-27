@@ -11,13 +11,14 @@ an entry; add a new one that supersedes it.
 - **Reason:** This is the folder the team pointed at. Writing into another repository
   without confirmation could damage working code.
 - **Consequences:** Whether the ML code also lives here or inside the assistant repo is
-  still open (Q2 in PROJECT_STATE.md).
+  still open (Q2 in PROJECT_STATE.md). **Resolved by D-004:** no assistant; all code here.
 
 ## D-002 — Add `.gitignore` before any code (2026-10-27)
 - **Context:** Datasets, weights and secrets must never be committed.
 - **Chosen:** Create a `.gitignore` now covering data, checkpoints, envs, secrets.
 - **Reason:** Cheap, and it prevents mistakes from the first `git add`.
 - **Consequences:** None to code. `git init` has **not** been run; the team decides.
+  **Superseded by D-007:** `git init` was run.
 
 ## D-003 — Compute mode A: laptop only (2026-10-27, team approved)
 - **Context:** PHASE_00 §7. The laptop has an RTX 3050 Laptop GPU (4 GB).
@@ -26,6 +27,9 @@ an entry; add a new one that supersedes it.
 - **Consequences:** Phase 2 runs a go/no-go smoke test (peak VRAM < 3.6 GB, projected
   ≤ 3 h per model). If it fails, use DeBERTa-v3-small and report it as a deviation.
   One seed per model; no hyper-parameter sweeps. Option B would need a new decision.
+  **Gate timing superseded:** moved to Phase 3 by D-009, then to the start of Phase 4 by
+  D-019. The pass/fail rule itself is unchanged.
+  **Fallback superseded by D-022:** no automatic switch to DeBERTa-v3-small; stop and escalate.
 
 ## D-004 — Standalone verifier; no research-assistant integration (2026-10-27, team)
 - **Context:** The plan included API/UI integration with an existing assistant. The
@@ -48,6 +52,7 @@ an entry; add a new one that supersedes it.
 - **Consequences:** Phase 1 must verify from the downloaded files that the test split
   lacks labels and record it. If it does have labels, raise it with the team before
   changing anything.
+  **Done in Phase 2** (moved by D-009): 0 of 300 test rows have labels; D-005 stands.
 
 ## D-006 — Python 3.11 venv for VeriCite (2026-10-27, team delegated the choice)
 - **Chosen:** Python 3.11.9 via the standard `py -3.11` launcher, stdlib `venv`, at
@@ -56,6 +61,8 @@ an entry; add a new one that supersedes it.
   sibling project's venv); needs no extra tool (the only `uv` found is bundled inside
   Langflow, so not relied on). Default Python 3.14 is too new for reliable torch wheels.
 - **Consequences:** CUDA-enabled torch is installed in Phase 2, not Phase 1.
+  **Superseded:** the torch install moves with the compute gate, now the start of
+  Phase 4 (D-009, D-019). No torch was installed in Phases 2–3.
 
 ## D-007 — Git initialised, no remote (2026-10-27, team approved)
 - **Chosen:** `git init -b main` in `VerCite/`. No remote configured (none given).
@@ -189,6 +196,118 @@ an entry; add a new one that supersedes it.
 - **Consequences:** If time runs short, the stretch goal is dropped without affecting
   the rest of the project; that outcome must be recorded, not hidden.
 
+## D-019 — Phase 3 scope: evaluation first, compute gate moves to Phase 4 (2026-10-27, team prompt)
+- **Context:** The team's Phase 3 prompt asks for metric porting, toy checks, baselines
+  and simple BM25, and does not mention the compute gate (D-003, D-009 placed it in Phase 3).
+- **Chosen:** Follow the prompt. The compute gate (CUDA PyTorch install + smoke run)
+  moves to the start of Phase 4, before any training. No PyTorch installed in Phase 3.
+- **Dependency added:** `scikit-learn==1.9.1` (with numpy, scipy) for the TF-IDF +
+  logistic-regression baselines, reason in `requirements.txt`. Metric and data code
+  remain standard-library only.
+
+## D-020 — Evaluation and baseline details (2026-10-27, Phase 3)
+- Metrics: port the **leaderboard** evaluator (`scifact-evaluator` @ 66feffc), plus the
+  module evaluators from `scifact` @ 68b98a5. Metric names kept exactly as official.
+- Label-prediction unit: one (claim, cited abstract) pair with oracle evidence (union of
+  gold sets; NEI uses its sampled sentences), as in official `label_prediction.py`.
+- Rationale baseline threshold: grid 0.05–0.95, chosen by rationale-selection F1 **on
+  our validation split** (the only split allowed for tuning). Scores at that threshold
+  are therefore optimistic; flagged wherever reported.
+- BM25: k1 = 1.2, b = 0.75 (textbook defaults, not tuned), document = title + abstract,
+  lowercase alphanumeric tokens, no stop-word list.
+- Experiments write to `reports/generated/experiments/<name>/` (git-ignored) with
+  config, input checksums, git state, predictions and metrics.
+
+## D-021 — Pretrained checkpoint: `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` (2026-10-27, team; resolves P-7)
+- **Chosen:** This checkpoint is (1) the **NLI-transfer baseline** (used as-is, no SciFact
+  training) and (2) the **initial weights** for both fine-tuned VeriCite models. The
+  architecture is unchanged: DeBERTa-v3-base, 12 layers, hidden size 768, 512 positions.
+  Only the starting weights change, from plain `microsoft/deberta-v3-base` (implied by
+  the original plan) to the same model already fine-tuned on NLI.
+- **Verified 2026-10-27** (Hugging Face API, `config.json`, model card; no weights downloaded):
+  - Pinned revision `6f5cf0a2b59cabb106aca4c287eed12e357e90eb` (last modified 2024-04-11).
+  - `model.safetensors` 368,877,646 bytes, SHA-256
+    `06d6fd89edd4f97816831626daafbdb0b029cf63bae8edc0bccab1d64e2e7707`;
+    `spm.model` SHA-256 `c679fbf93643d19aab7ee10c0b99e460bdbc02fedf34b92b05af343b4af586fd`.
+    Weights are stored as float16 (`torch_dtype: float16`).
+  - `DebertaV2ForSequenceClassification`; labels `0 entailment, 1 neutral, 2 contradiction`.
+  - Input: `tokenizer(premise, hypothesis)` → `[CLS] premise [SEP] hypothesis [SEP]`.
+    Tokenizer `DebertaV2Tokenizer` (SentencePiece); the card says to install
+    `sentencepiece`. `model_max_length` is unset (≈ infinite), so we must set it.
+  - Training data: MultiNLI, FEVER-NLI, ANLI (763,913 pairs). **No SciFact.**
+  - Licence: model **MIT**. Training data includes ANLI, which is **CC BY-NC 4.0**
+    (non-commercial; facebookresearch/anli README + LICENSE). Fine for this academic
+    project; recorded as a limitation; weights are never committed or redistributed.
+- **How the baseline receives claim and evidence:** premise = the evidence sentences,
+  joined in abstract order; hypothesis = the claim. `entailment → SUPPORTS`,
+  `contradiction → CONTRADICTS`, `neutral → NEI`. Prediction = argmax of the 3 logits.
+  Truncation `only_first` (cut evidence, never the claim) at a fixed max length.
+  Called "NLI transfer (no SciFact training)", not "zero-shot", because the model *was*
+  trained on 764k NLI pairs, just not on SciFact.
+- **No SciFact training for the baseline:** loaded read-only, `model.eval()`, inside
+  `torch.no_grad()`; the baseline code has no optimiser. A test checks that its weights
+  are byte-identical before and after an evaluation run.
+- **Separate copies:**
+  - pretrained: `checkpoints/pretrained/DeBERTa-v3-base-mnli-fever-anli@6f5cf0a/`,
+    downloaded once at the pinned revision (only `config.json`, `model.safetensors`,
+    tokenizer files), SHA-256 verified, never written to again;
+  - fine-tuned: `checkpoints/finetuned/<experiment>/`, each with a config naming the
+    base revision and checksum. Training code refuses to save into `checkpoints/pretrained/`.
+  - All under `checkpoints/` (git-ignored).
+- **Identical evaluation protocol** (NLI-transfer baseline vs fine-tuned models):
+  1. Same split: our validation split during Phases 4–5; the held-out dev split once,
+     in Phase 7, for both.
+  2. Same inputs: the same 187 (claim, cited abstract) pairs from
+     `oracle_label_inputs` (gold evidence; NEI's sampled sentences), same order; in
+     pipeline evaluation, the same selected sentences.
+  3. Same text format, tokenizer, max length and truncation rule; same inference
+     precision.
+  4. Same decision rule: argmax over the 3 classes, same label mapping, no per-class
+     thresholds or calibration for either (if ever added, tuned on validation for both).
+  5. Same metric functions (`label_metrics`, the official pipeline metrics), plus the
+     confusion matrix; also shown next to the majority and TF-IDF baselines.
+  6. Each run records checkpoint revision + SHA-256, code commit, max length and
+     precision in its experiment config.
+- **Fine-tuning detail that follows from this:** the label predictor keeps the 3-way
+  NLI head and the mapping above, so it starts from a meaningful classifier. The
+  rationale selector needs 2 outputs (evidence / not), so its head is new and randomly
+  initialised; only the body comes from the checkpoint.
+- **Consequences:** Phase 4 installs `torch`, `transformers` and `sentencepiece`
+  (reasons in requirements.txt). Gate memory is unchanged (same architecture). Weights
+  must be explicitly loaded as float32 for training, since they are stored as float16.
+
+## D-022 — Gate failure = stop and escalate; method rules for D-021 (2026-10-27, team; resolves P-8)
+- **Supersedes D-003's fallback.** If the Phase 4 GPU trial fails, there is **no**
+  automatic switch to DeBERTa-v3-small. Instead: (1) stop Phase 4 before full training;
+  (2) record hardware, memory, runtime and error details; (3) report the feasibility
+  issue and the alternatives; (4) get an explicit team decision before changing the
+  checkpoint, architecture or experimental design. Reason: an unverified fallback would
+  give the baseline and fine-tuned models different starting weights, so differences
+  could not be attributed to SciFact fine-tuning. D-003's pass/fail thresholds stay.
+- **Method rules:**
+  - Rationale selector: newly initialised 2-class output layer; body keeps the
+    checkpoint weights. Label predictor: keeps the pretrained 3-class output layer.
+  - Neutral and NEI are related but not equivalent; the evaluation must discuss this.
+  - One explicitly configured maximum sequence length for the rationale selector, the
+    label predictor and the NLI-transfer baseline; value fixed in Phase 4 (planned 256)
+    and recorded in every experiment config, with the share of truncated inputs.
+  - Training weights loaded in 32-bit precision (checkpoint stores float16).
+  - `sentencepiece` is an explicit dependency.
+  - Checkpoint record: identifier `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli`,
+    revision `6f5cf0a2b59cabb106aca4c287eed12e357e90eb`, `model.safetensors`
+    368,877,646 bytes (≈ 369 MB), tokenizer `DebertaV2Tokenizer` (SentencePiece
+    `spm.model`, 2,464,616 bytes), vocabulary 128,100, `do_lower_case: false`,
+    special tokens `[CLS] [SEP] [PAD] [UNK] [MASK]`, `model_max_length` unset in the
+    checkpoint (we set it). Details in D-021.
+  - ANLI's non-commercial licence is respected: academic use only; weights are never
+    committed or redistributed.
+- **Reporting rule:** every result names which parts were pretrained and which were
+  randomly initialised, and differences between the NLI-transfer baseline and the
+  fine-tuned models are not attributed solely to fine-tuning (e.g. the selector's new
+  output layer, and the choice of threshold, also differ).
+
+## D-023 — Phase 3 approved (2026-10-27, team)
+
 ## Pending decisions (need team approval; not decided)
-- P-5 Demonstration interface: CLI only (recommended default), or a minimal local
-  API/page. Decide before the demo phase.
+- P-5 Demonstration interface: the command-line tools are settled (D-017); still open
+  is whether to also add a minimal local web page. Decide before Phase 6.

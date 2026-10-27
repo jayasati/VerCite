@@ -43,6 +43,10 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 ## Commands (from repo root, `.venv` active; see README.md)
 - Tests: `python -m pytest`
 - Health check: `python -m vericite info`
+- Data: `python -m vericite download`, `python -m vericite prepare`
+- Baselines: `python -m vericite baselines` (validation split only)
+- Metrics are official SciFact ports (`vericite/evaluation/`); never substitute plain
+  accuracy or rename metrics. See docs/EVALUATION.md.
 
 ## Stated limitations (keep in UI and reports)
 Abstracts only (not full text, tables, figures); trained on biomedical data;

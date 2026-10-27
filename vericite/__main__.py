@@ -45,12 +45,25 @@ def prepare() -> int:
     return 0
 
 
+def baselines() -> int:
+    import json
+
+    from vericite.baseline_experiment import run_baselines
+
+    result = run_baselines(load_settings())
+    summary = {k: v for k, v in result["metrics"].items() if k != "rationale_threshold_sweep"}
+    print(json.dumps(summary, indent=2))
+    print(f"written to {result['output_dir']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vericite")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info", help="show version and settings (health check)")
     commands.add_parser("download", help="download SciFact and HealthVer into data/raw")
     commands.add_parser("prepare", help="validate raw data, split, build examples")
+    commands.add_parser("baselines", help="run non-neural baselines + BM25 on the validation split")
 
     args = parser.parse_args(argv)
     if args.command == "info":
@@ -59,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
         return download()
     if args.command == "prepare":
         return prepare()
+    if args.command == "baselines":
+        return baselines()
     return 1
 
 

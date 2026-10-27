@@ -2,19 +2,25 @@
 
 *Only approved decisions go here. See docs/DECISIONS.md for why.*
 
-## Current actual state (2026-10-27, end of Phase 2)
+## Current actual state (2026-10-27, end of Phase 3)
 - `VerCite/` is a Git repository (branch `main`, no remote).
 - VeriCite is a **standalone verifier** (D-004). It does not integrate with any
   research assistant; it takes (claim sentence, abstract text) as input.
 - What exists:
   - `vericite/config.py`, `labels.py`, `__main__.py` (commands `info`, `download`,
-    `prepare`) — Phase 1 (D-010).
+    `prepare`, `baselines`) — Phase 1 (D-010), commands added in Phases 2–3.
   - `vericite/data/`: `download.py` (fetch + SHA-256 pin), `scifact.py` (loader and
     validation), `healthver.py` (loader + label mapping), `split.py` (grouped
     train/validation split + leakage check), `examples.py` (rationale and label
     examples), `prepare.py` (runs all of it, writes `data/processed/scifact/`).
-  - `tests/`: 40 tests on synthetic fixtures.
-  - No models, BM25 or verification logic yet.
+  - `vericite/evaluation/`: `scifact_metrics.py` (official pipeline, rationale and
+    retrieval metrics, ported), `classification.py` (label metrics) — Phase 3.
+  - `vericite/retrieval/bm25.py` (stdlib BM25), `vericite/baselines.py` (majority,
+    TF-IDF + logistic regression), `vericite/baseline_experiment.py`
+    (`python -m vericite baselines`) — Phase 3.
+  - `scripts/compare_reference_metrics.py`: runs the official scripts vs our port.
+  - `tests/`: 66 tests on synthetic fixtures.
+  - No neural models yet.
 
 ```
 data/raw/ --(scifact.load_*, validate)--> Claims + Corpus
@@ -37,7 +43,7 @@ VerCite/
   docs/                hand-written docs and summarised results (committed)
 ```
 
-## Pipeline (to be built in Phases 3–5, see D-009)
+## Pipeline (to be built in Phases 4–5, see D-019)
 ```
 claim + abstract
   -> split abstract into sentences

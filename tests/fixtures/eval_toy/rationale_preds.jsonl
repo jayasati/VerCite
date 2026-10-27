@@ -1,0 +1,7 @@
+{"claim_id": 1, "evidence": {"11": [1, 11, 13], "16": [18, 20]}}
+{"claim_id": 2, "evidence": {"20": [3]}}
+{"claim_id": 3, "evidence": {"30": [0]}}
+{"claim_id": 4, "evidence": {"40": [0, 1, 2, 3]}}
+{"claim_id": 5, "evidence": {}}
+{"claim_id": 6, "evidence": {"60": [4, 5, 6, 1]}}
+{"claim_id": 7, "evidence": {}}

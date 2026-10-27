@@ -1,0 +1,7 @@
+{"id": 1, "claim": "toy claim 1 (official evaluation.md example)", "evidence": {"11": [{"sentences": [0, 1], "label": "SUPPORT"}, {"sentences": [11], "label": "SUPPORT"}], "15": [{"sentences": [4], "label": "SUPPORT"}]}, "cited_doc_ids": [11, 15]}
+{"id": 2, "claim": "toy claim 2 (right sentence, wrong label)", "evidence": {"20": [{"sentences": [3], "label": "CONTRADICT"}]}, "cited_doc_ids": [20]}
+{"id": 3, "claim": "toy claim 3 (gold NEI)", "evidence": {}, "cited_doc_ids": [30, 31]}
+{"id": 4, "claim": "toy claim 4 (4-sentence gold set)", "evidence": {"40": [{"sentences": [0, 1, 2, 3], "label": "SUPPORT"}]}, "cited_doc_ids": [40]}
+{"id": 5, "claim": "toy claim 5 (missed: predicted NEI)", "evidence": {"50": [{"sentences": [2], "label": "SUPPORT"}]}, "cited_doc_ids": [50]}
+{"id": 6, "claim": "toy claim 6 (correct sentence is 4th predicted)", "evidence": {"60": [{"sentences": [1], "label": "SUPPORT"}]}, "cited_doc_ids": [60]}
+{"id": 7, "claim": "toy claim 7 (contradiction predicted as support)", "evidence": {"70": [{"sentences": [0], "label": "CONTRADICT"}]}, "cited_doc_ids": [70]}

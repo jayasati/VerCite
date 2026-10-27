@@ -1,45 +1,53 @@
-# Next phase prompt — Phase 3: BM25, baselines, compute gate
+# Next phase prompt — Phase 4: compute gate, then rationale selector
 
-*Run only after the team approves Phase 2. Not executed automatically.*
+*Run only after the team approves Phase 3. Not executed automatically.*
 
 Read `CLAUDE.md`, `README.md`, `docs/PROJECT_BRIEF.md`, `docs/PROJECT_STATE.md`,
-`docs/PROJECT_STATE.json`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, `docs/DATA.md`
-and `docs/PHASE_REPORTS/PHASE_02.md`. Inspect `git status`. Do not rely on chat history.
+`docs/PROJECT_STATE.json`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, `docs/DATA.md`,
+`docs/EVALUATION.md` and `docs/PHASE_REPORTS/PHASE_03.md`. Inspect `git status`. Do not
+rely on chat history.
 
 PRE-FLIGHT GATE
-- Phase 2 must be marked APPROVED in the project state. If not, stop.
+- Phase 3 must be marked APPROVED in the project state. If not, stop.
 - No uncommitted user changes your work could overwrite.
-- If `data/processed/scifact/` is missing, run `python -m vericite download` and
-  `python -m vericite prepare`, and confirm the processed-file SHA-256s match TEST_LOG
-  run 26.
+- Processed files must match TEST_LOG run 26 checksums (regenerate with
+  `download` + `prepare` if missing).
+- Never open the official dev split.
 
-GOAL
-Establish honest reference points before any neural training, and measure whether
-DeBERTa-v3-base can be trained on this laptop.
+PART A — COMPUTE GATE (D-003, moved here by D-019). Stop after Part A if it fails and
+report; do not silently switch models.
+1. Install CUDA-enabled PyTorch and `transformers` (plus only what they strictly need)
+   into `.venv`, pinned, with a written reason per package in `requirements.txt`.
+   Confirm `torch.cuda.is_available()` and the GPU name.
+2. Smoke run: ≤ 50 optimisation steps of the D-021 checkpoint (loaded as float32) as a (claim, sentence) binary
+   classifier on a slice of `train_rationale.jsonl`, with frozen embeddings, mixed
+   precision, gradient checkpointing, max length 256 (128 if needed). Record peak VRAM,
+   seconds/step, and projected time for one epoch over all 6,733 examples.
+3. Apply D-003 exactly: pass if peak VRAM < 3.6 GB and projected full training ≤ 3 h;
+   otherwise follow D-022: stop before full training, record hardware, memory, runtime
+   and errors, report alternatives, and wait for a team decision. Report no accuracy from the smoke run; delete its weights.
 
-TASKS
-1. BM25 over the SciFact corpus, standard library only (justify any dependency).
-   Evaluate retrieval recall@k (k = 1, 3, 5, 10) of the cited docs on our
-   **validation** split only.
-2. Simple baselines on **validation** only:
-   - rationale: word-overlap (or TF-IDF) score with a threshold tuned on validation,
-     top ≤ 3 sentences; report sentence-level precision/recall/F1;
-   - label: majority class, plus one simple non-neural baseline; report accuracy and
-     macro-F1 on gold evidence.
-   Write metric JSON to `reports/generated/`; record numbers only as observed.
-3. Compute gate (D-003): install CUDA-enabled PyTorch and `transformers` in `.venv`,
-   with written reasons and pinned versions; confirm `torch.cuda.is_available()`.
-   Run a ≤ 50-step smoke training of DeBERTa-v3-base on a slice of
-   `train_rationale.jsonl`: frozen embeddings, mixed precision, gradient checkpointing,
-   max length 256 (try 128 if needed). Record peak VRAM, seconds/step and the
-   projected full-epoch time. Apply the pass/fail rule exactly as written in D-003;
-   if it fails, repeat for DeBERTa-v3-small and report it as a deviation.
-   The smoke run is not a model: report no accuracy from it and do not keep weights.
-4. Tests for BM25 ranking and metric functions on tiny fixtures.
-5. Do NOT touch the official dev split. Do NOT fully train either model.
+PART B — RATIONALE SELECTOR (only if the gate passes)
+4. Train the selector on `train_rationale.jsonl` only, one seed, pre-declared
+   hyper-parameters written to the experiment config before training. Handle the
+   12 % positive rate explicitly (state how).
+5. Score `validation_rationale.jsonl`; choose the threshold on validation with the
+   same grid as the Phase 3 baseline; select ≤ 3 sentences per abstract.
+6. Evaluate with the ported `rationale_selection_metrics`, compare with the Phase 3
+   TF-IDF baseline (F1 0.360) on the same split, and say plainly whether it is better.
+7. Save checkpoint (git-ignored), config, predictions, metrics and training log in
+   `reports/generated/experiments/<name>/`. Report the actual selected-sentence count
+   distribution (needed to revisit D-015).
+8. Tests for any new data-collation / selection code on tiny fixtures (CPU only).
+9. NLI-transfer baseline (D-021): download the pinned checkpoint once into
+   `checkpoints/pretrained/` (verify SHA-256), run it unchanged on the 187 validation
+   label inputs exactly as D-021's protocol says, and test that its weights are
+   unchanged afterwards. The rationale selector in Part B starts from the same
+   checkpoint (new 2-way head) and is saved under `checkpoints/finetuned/`.
+10. Do NOT train the label predictor (Phase 5). Do NOT use the dev split.
 
 CLOSEOUT
-Write `docs/PHASE_REPORTS/PHASE_03.md` (changed files, commands, actual outputs,
-gate decision, plain-language explanation, 5 viva Q&A); update TEST_LOG, PROJECT_STATE
+Write `docs/PHASE_REPORTS/PHASE_04.md` (gate numbers, training settings, actual
+results, plain-language explanation, 5 viva Q&A); update TEST_LOG, PROJECT_STATE
 (.md/.json → COMPLETED_WAITING_FOR_APPROVAL), DECISIONS, ARCHITECTURE; write but do not
-run NEXT_PHASE_PROMPT.md for Phase 4. Suggest a commit message; do not commit. Stop.
+run NEXT_PHASE_PROMPT.md for Phase 5. Suggest a commit message; do not commit. Stop.

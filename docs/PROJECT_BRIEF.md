@@ -22,6 +22,8 @@ check the decision.
 2. Rationale selector: fine-tuned DeBERTa-v3-base, (claim, sentence) -> evidence prob.;
    top ≤3 sentences above a validation-tuned threshold.
 3. Label predictor: fine-tuned DeBERTa-v3-base, (claim, evidence) -> 3 labels.
+   Both start from `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli`, which is also used
+   unchanged as the NLI-transfer baseline (D-021).
 4. Open-retrieval setting: BM25 over the SciFact corpus to find candidate abstracts.
 5. Evaluation: official SciFact **dev** split as the held-out set (once, at the end),
    HealthVer cross-domain, simple baselines for comparison.
@@ -36,7 +38,7 @@ check the decision.
      search-based findings separately.
    Whether a minimal local web page is added is undecided (P-5).
 
-Compute: **laptop only** (Option A, D-003), with a measured go/no-go gate in Phase 2.
+Compute: **laptop only** (Option A, D-003), with a measured go/no-go gate at the start of Phase 4 (moved by D-009, D-019).
 
 ## Explicit exclusions
 - Full-text, table or figure checking (abstracts only).
@@ -51,6 +53,8 @@ Compute: **laptop only** (Option A, D-003), with a measured go/no-go gate in Pha
   topics) is untested until measured.
 - Model confidence is not calibrated probability.
 - Predictions can be wrong; VeriCite is a reading aid, not a judge.
+- The starting checkpoint was trained partly on ANLI, licensed for non-commercial use
+  only (CC BY-NC 4.0); VeriCite as built is for academic use.
 - Report verification: long sentences that make several claims are judged as a whole;
   a citation that cannot be found is reported, not judged; there is no measured
   accuracy for generated reports (no labelled data for them).

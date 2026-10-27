@@ -1,0 +1,7 @@
+{"claim_id": 1, "labels": {"11": {"label": "SUPPORT"}, "15": {"label": "CONTRADICT"}}}
+{"claim_id": 2, "labels": {"20": {"label": "CONTRADICT"}}}
+{"claim_id": 3, "labels": {"30": {"label": "NOT_ENOUGH_INFO"}, "31": {"label": "SUPPORT"}}}
+{"claim_id": 4, "labels": {}}
+{"claim_id": 5, "labels": {}}
+{"claim_id": 6, "labels": {}}
+{"claim_id": 7, "labels": {"70": {"label": "SUPPORT"}}}

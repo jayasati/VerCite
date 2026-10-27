@@ -4,8 +4,8 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 2 — data loading and example building. There is no verification
-> logic or trained model yet. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 3 — evaluation code and non-neural baselines. No neural model is
+> trained yet. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -33,7 +33,7 @@ Activate the environment:
 Then install the development tools:
 
 ```bash
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements.txt -r requirements-dev.txt
 ```
 
 Optional: `cp .env.example .env` and edit it to change where data, checkpoints and
@@ -60,6 +60,15 @@ python -m vericite prepare    # validate, split train/validation, build training
 
 Details, file formats and the rules about the held-out split: `docs/DATA.md`.
 Sources, licences and checksums: `docs/DATA_MANIFEST.md`.
+
+### Baselines (validation split only, CPU, a few seconds)
+
+```bash
+python -m vericite baselines   # writes reports/generated/experiments/phase3_baselines_seed42/
+```
+
+What each metric means: `docs/EVALUATION.md`. To re-check our metric code against the
+official SciFact scripts, see the header of `scripts/compare_reference_metrics.py`.
 
 ## Test
 

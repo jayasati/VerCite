@@ -1,19 +1,19 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 2,
-  "phase_name": "Data loading, split and example building",
+  "current_phase": 3,
+  "phase_name": "Evaluation code, baselines and BM25",
   "phase_status": "APPROVED",
   "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI and verify-report command for generated reports (D-017). No research-assistant integration.",
   "compute_mode": "A_laptop_only",
-  "compute_gate": "Phase 3 smoke test: peak VRAM < 3.6 GB and projected <= 3 h per model; else DeBERTa-v3-small as a reported deviation",
+  "compute_gate": "Start of Phase 4: pass if peak VRAM < 3.6 GB and projected <= 3 h per model; on failure stop and escalate (D-022), no automatic model switch",
   "python": "3.11.9 via py -3.11, venv at .venv",
   "held_out_split": "official SciFact dev (300 claims); test split confirmed unlabelled (0/300 rows with evidence)",
   "phase_plan": {
     "0": "audit",
     "1": "foundation",
     "2": "data: download, loaders, split, example builders",
-    "3": "BM25, baselines, compute gate",
-    "4": "rationale selector",
+    "3": "evaluation code (official metric ports), baselines, BM25",
+    "4": "compute gate, then rationale selector",
     "5": "label predictor + pipeline",
     "6": "demo: predict CLI + verify-report (D-017); stretch goal: verify-report --search for uncited sentences (D-018)",
     "7": "final evaluation"
@@ -21,20 +21,40 @@
   "completed_phases": [
     0,
     1,
-    2
+    2,
+    3
   ],
   "approved_phases": [
     0,
     1,
-    2
+    2,
+    3
   ],
   "changed_files": [
+    "vericite/evaluation/__init__.py",
+    "vericite/evaluation/scifact_metrics.py",
+    "vericite/evaluation/classification.py",
+    "vericite/retrieval/__init__.py",
+    "vericite/retrieval/bm25.py",
+    "vericite/baselines.py",
+    "vericite/baseline_experiment.py",
+    "vericite/__main__.py",
+    "scripts/compare_reference_metrics.py",
+    "requirements.txt",
+    "tests/test_scifact_metrics.py",
+    "tests/test_bm25.py",
+    "tests/test_baselines.py",
+    "tests/fixtures/eval_toy/*",
+    "README.md",
     "CLAUDE.md",
-    "docs/DECISIONS.md",
-    "docs/PROJECT_BRIEF.md",
+    "docs/EVALUATION.md",
     "docs/ARCHITECTURE.md",
+    "docs/DECISIONS.md",
+    "docs/TEST_LOG.md",
     "docs/PROJECT_STATE.md",
-    "docs/PROJECT_STATE.json"
+    "docs/PROJECT_STATE.json",
+    "docs/NEXT_PHASE_PROMPT.md",
+    "docs/PHASE_REPORTS/PHASE_03.md"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -43,13 +63,15 @@
     "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, driver 592.82",
     "python_for_vericite": "3.11.9",
     "pytest": "8.4.2",
-    "cuda_torch_installed": false
+    "cuda_torch_installed": false,
+    "scikit_learn": "1.9.1"
   },
   "test_command": "python -m pytest",
   "health_check_command": "python -m vericite info",
   "data_commands": [
     "python -m vericite download",
-    "python -m vericite prepare"
+    "python -m vericite prepare",
+    "python -m vericite baselines"
   ],
   "tests_run": [
     {
@@ -81,6 +103,24 @@
       "phase": 2,
       "command": "python -B -m vericite prepare (2 hash seeds) + sha256sum -c",
       "result": "5/5 identical; rationale files and split.json unchanged from run 25; label files changed by D-015"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 3,
+      "command": "scripts/compare_reference_metrics.py (official scripts vs port, toy data)",
+      "result": "30/30 match (scikit-learn 1.5.2 in reference env; 1.9.1 crashed the reference label script)"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 3,
+      "command": "python -B -m vericite baselines (x3, incl. PYTHONHASHSEED=5)",
+      "result": "exit 0; outputs byte-identical"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 3,
+      "command": "python -B -m pytest",
+      "result": "66 passed in 1.90s"
     }
   ],
   "actual_results": {
@@ -153,6 +193,50 @@
         "CONTRADICTS": 425,
         "NEI": 727
       }
+    },
+    "phase3_baselines_validation": {
+      "note": "OUR validation split (163 claims / 187 claim-abstract pairs). Not held-out. Rationale threshold tuned on the same split (optimistic).",
+      "experiment_dir": "reports/generated/experiments/phase3_baselines_seed42",
+      "label_majority": {
+        "accuracy": 0.422,
+        "macro_f1": 0.198,
+        "macro_f1_without_nei": 0.297
+      },
+      "label_tfidf_logreg": {
+        "accuracy": 0.54,
+        "macro_f1": 0.504,
+        "macro_f1_without_nei": 0.435,
+        "f1_SUPPORTS": 0.5,
+        "f1_CONTRADICTS": 0.369,
+        "f1_NEI": 0.642
+      },
+      "rationale_tfidf_logreg": {
+        "threshold": 0.5,
+        "precision": 0.282,
+        "recall": 0.495,
+        "f1": 0.36
+      },
+      "pipeline_tfidf_oracle_abstracts_f1": {
+        "abstract_label_only": 0.4,
+        "abstract_rationalized": 0.314,
+        "sentence_selection": 0.319,
+        "sentence_label": 0.199
+      },
+      "bm25_official_hit_one": {
+        "k=1": 0.859,
+        "k=3": 0.914,
+        "k=5": 0.926,
+        "k=10": 0.957,
+        "k=20": 0.975
+      },
+      "bm25_hit_one_claims_with_evidence_only_103": {
+        "k=1": 0.777,
+        "k=3": 0.864,
+        "k=5": 0.883,
+        "k=10": 0.932,
+        "k=20": 0.961
+      },
+      "zero_shot_nli": "not run; checkpoint decided (D-021), runs in Phase 4"
     }
   },
   "blockers": [],
@@ -177,23 +261,45 @@
     "D-015",
     "D-016",
     "D-017",
-    "D-018"
+    "D-018",
+    "D-019",
+    "D-020",
+    "D-021",
+    "D-022",
+    "D-023"
   ],
   "pending_decisions": [
-    "P-5 demo interface: CLI only vs minimal local API/page"
+    "P-5 demo web page (not blocking until Phase 6)"
   ],
-  "git_commit_if_any": "b543c0b (Phase 2); 4ef1eb8 (Phase 1); 4e18efe (Phase 0)",
+  "git_commit_if_any": "Phase 3 committed after this update; f049c0c (plan); b543c0b (Phase 2); 4ef1eb8 (Phase 1); 4e18efe (Phase 0)",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": 3,
+  "next_allowed_phase": 4,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
     "train_rationale.jsonl": "a6da733c37f34170272932d5a97a84aabba4d57b30b4e02513624e82872fb70d",
     "validation_label.jsonl": "279e5e747deb018ec71897ab27ebbb5578ed4e78e157d36672f11eb3fd84994c",
     "validation_rationale.jsonl": "aabd91d3d89b35c6b5141ad3cc22fc5ea21df742ca8947246829e11c636898fd"
+  },
+  "pretrained_checkpoint": {
+    "name": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+    "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+    "model_safetensors_sha256": "06d6fd89edd4f97816831626daafbdb0b029cf63bae8edc0bccab1d64e2e7707",
+    "labels": {
+      "0": "entailment -> SUPPORTS",
+      "1": "neutral -> NEI",
+      "2": "contradiction -> CONTRADICTS"
+    },
+    "input": "premise = evidence, hypothesis = claim",
+    "licence": "MIT (model); training data includes ANLI, CC BY-NC 4.0",
+    "uses": [
+      "NLI-transfer baseline (no SciFact training)",
+      "initial weights of both fine-tuned models"
+    ],
+    "downloaded": false
   }
 }

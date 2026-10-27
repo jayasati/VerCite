@@ -4,20 +4,20 @@
 
 | Field | Value |
 |---|---|
-| Current phase | **11 — Report-check engine** |
-| Phase status | **APPROVED** (D-060) |
+| Current phase | **12 — Local app (upload, review, verify, export)** |
+| Phase status | **APPROVED** (D-065) |
 | Product | **Standalone local upload-and-check app** (D-040); spec `docs/PRODUCT_SPEC.md` |
 | Formats | TXT, Markdown, DOCX; PDF excluded (D-049) |
 | Citation style | numeric brackets + numbered reference list (D-042, D-053) |
 | Compute mode | **A — laptop only** (D-025); no training planned |
 | Models in use | selector `checkpoints/finetuned/phase4_rationale_selector_seed42` (threshold 0.15); label predictor `checkpoints/finetuned/phase5_label_predictor_seed42` |
-| Locked until final evaluation (Phase 12, D-050) | official SciFact dev **and** HealthVer test |
-| Next allowed phase | **Phase 12 — final held-out evaluation**; prompt in `docs/NEXT_PHASE_PROMPT.md`; start when the team says so |
-| Git | branch `main`, no remote; Phase 10 `01e37a3`; Phase 11 **not committed** |
+| Locked until final evaluation (Phase 13, D-062) | official SciFact dev **and** HealthVer test |
+| Next allowed phase | **Phase 13 — final held-out evaluation** (D-062); prompt in `docs/NEXT_PHASE_PROMPT.md`; start when the team says so |
+| Git | branch `main`, no remote; Phase 11 `38e97b5`; Phase 10 `01e37a3`; Phase 12 **not committed** |
 
-## Phase plan (D-047 as shifted by D-050)
-0–10 ✔ · 11 report-check engine ✔ · **12 final held-out evaluation** (SciFact dev, HealthVer test,
-real-report set D-028; once, frozen) · 13 standalone app · 14 hardening, documentation, release
+## Phase plan (D-047, shifted by D-050 and D-062)
+0–12 ✔ · **13 final held-out evaluation** (SciFact dev,
+HealthVer test, real-report set D-028; once, frozen) · 14 hardening, documentation, release
 
 ## Completed work
 - Phases 0–8: see their reports.
@@ -30,23 +30,25 @@ real-report set D-028; once, frozen) · 13 standalone app · 14 hardening, docum
 - Phase 11: `check_mapping` orchestrator runs the frozen Phase 6 pipeline on each resolved
   (claim, abstract) pair; statuses kept distinct from verdicts; `check-report` command (JSON);
   fake-pipeline tests + real-model integration smoke test (`PHASE_11.md`, D-059).
+- Phase 12: local Streamlit app `python -m vericite app` — upload, preview, paper lookup with optional
+  candidate choice, verification, filtered results with evidence and raw scores, CSV/Markdown/JSON
+  export (`PHASE_12.md`, D-061–D-063).
 
 ## Test evidence
-`python -m pytest` → **270 passed, 1 skipped** (live API test; TEST_LOG run 112).
+`python -m pytest` → **311 passed, 1 skipped** (live API test; TEST_LOG run 132).
 
 ## Actual results (validation / HealthVer DEV — not held-out; unchanged since Phase 6)
 Oracle pipeline abstract-rationalized F1 0.732 (TF-IDF 0.314); BM25 top-3 0.486; HealthVer dev
 given-evidence macro-F1 0.574; HealthVer dev pipeline 0.456.
 
 ## Blockers / decisions needed
-- Phase 11 review (approved as READY): small open items in `PROJECT_STATE.json`
-  `open_items_from_phase11_review` — recommended before Phase 12: mark a dirty tree in `git_commit`,
-  and keep the absolute checkpoint path out of exported JSON.
-- Phase 12 part C needs the real-report labels (D-028) committed; `annotation/labels/` is empty.
-- CSV export not built (JSON only, D-059) — decide whether the app (Phase 13) needs it.
+- Phase 12 approved (D-065) after review fixes B1, R1–R6 (D-064). **Still to do:** a teammate runs the
+  manual real-browser steps in `docs/PHASE_12_APPROVAL_REVIEW.md` once and records them in TEST_LOG.
+- Phase 11 review items #1, #2, #6 fixed in Phase 12; #3–#5, #7 still open (`PROJECT_STATE.json`).
+- Phase 13 part C needs the real-report labels (D-028) committed; `annotation/labels/` is empty.
 - P-15 resolved (**D-054**): title lookup approved in principle for references without a DOI and
   with a reliably extracted title; 12 rules (only the title is sent; weak or ambiguous matches go
   to review; failed requests kept separate from not-found).
-- P-14 UI library (needed by Phase 13); P-16/P-17 optional.
+- P-14, P-17 resolved (D-061, D-063); P-16 optional.
 - R1: back up the checkpoints. `.env`: remove unrelated keys.
-- Team task: real-report set (D-028) committed before Phase 12.
+- Team task: real-report set (D-028) committed before Phase 13.

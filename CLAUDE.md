@@ -26,6 +26,7 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 - Uploaded reports are never written to disk; only DOIs and, for references without a DOI, the
   reliably extracted title leave the laptop (D-054). Never send report or claim text.
 - Later phases call `vericite.pipeline.VeriCitePipeline` (D-046); never re-implement it.
+- Phases renumbered (D-062): 12 app, 13 final held-out evaluation, 14 release.
 - Compute mode A: laptop only (RTX 3050, 4 GB). Python 3.11 venv at `.venv/`.
 - No microservices, Kubernetes, Kafka, Celery, agent frameworks, vector DBs,
   distributed systems or extra dashboards without explicit approval.
@@ -71,6 +72,8 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 - Report check: `vericite/report/check.py` `check_mapping(mapping, resolver, pipeline, models)`;
   `python -m vericite check-report <file> …` (exit 3 = models not installed). Only rows with
   status None after lookup reach the model, one abstract per call; never a substitute model (D-059).
+- App: `python -m vericite app` (Streamlit, 127.0.0.1, D-061). All behaviour in `vericite/app/logic.py`;
+  `streamlit_app.py` only calls it. Tests: AppTest in `tests/test_app.py`. Never write uploads to disk.
 - Never write regex code through shell heredocs (escapes get mangled); use the editor tools.
 - Locked until the final phase (D-005, D-037): official SciFact dev AND HealthVer test.
 - Pretrained weights in checkpoints/pretrained/ are read-only and never overwritten (D-021).

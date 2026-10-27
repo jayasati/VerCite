@@ -341,3 +341,25 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 113 | `sha256sum reports/generated/experiments/phase6_pipeline_evaluation/*` before and after the phase | unchanged (`8ee0dea6…`, `d4b0ef02…`, `90d580c5…`) |
 | 114 | approval review (read-only): fingerprints, `pytest -rs`, `pytest tests/test_check_report.py -v`, Phase 6 hashes, manual step 1 re-run | all as before; integration test PASSED (ran); CLI rows/resolutions/models identical to run 111 except `checked_at` |
 | 115 | review probe: `CUDA_VISIBLE_DEVICES=""` vs `-1` | `""` → `torch.cuda.is_available()` **True** (0 devices), GPU not hidden; `-1` → False. `check-report --device cuda` with `-1` → exit 3, cause "No CUDA GPUs are available" |
+
+## 2026-10-27 — Phase 12 (local app; renumbered by D-062)
+
+| # | Command | Result |
+|---|---|---|
+| 116 | pre-flight: `PROJECT_STATE.json`, `git status`, `grep P-14 docs/` | Phase 11 APPROVED, tree clean at `38e97b5`; **P-14 and P-17 not approved, phase numbers clash** → stopped and asked; team chose Streamlit, app = 12 / eval = 13, P-17 yes (D-061–D-063) |
+| 117 | `pip install streamlit==1.66.1`; `pip freeze` before/after | only additions (streamlit, pandas, pyarrow, altair, uvicorn, starlette, …); torch 2.14.1, transformers 5.21.0, scikit-learn 1.9.1, sentencepiece 0.2.2 unchanged |
+| 118 | read installed source `streamlit/web/server/server.py`, `runtime/memory_uploaded_file_manager.py` | uploads are held in an in-memory dict (`MemoryUploadedFileManager`) |
+| 119 | `pytest tests/test_app.py` (first runs) | 1 test bug (block kind is `heading`, not `HEADING`); 1 real bug: Markdown export raised `KeyError: 'selector_sha256'` when model details are partial → `.get`; 1 test expectation wrong (fake pipeline answers NEI for an unknown claim — the chosen paper *was* verified) |
+| 120 | `use_container_width` | deprecated in Streamlit 1.66 → `width="stretch"` |
+| 121 | 7 mutations of app/lookup/check code | 4 caught, **3 survived**: (a) candidate choice could overwrite a Phase 9 review row of the same reference — no test; (b) path-in-cause test was vacuous (`json.dumps` doubles Windows backslashes); (c) "Look up again" leaving stale verdicts — no test. Tests added/fixed; re-run: all 3 caught |
+| 122 | AppTest of the **unpatched page** with real checkpoints, CPU, Offline on, synthetic abstracts uploaded in the sidebar | preview "4 text blocks · 5 references · 8 cited sentence–reference pairs · 0 need review · 1 uncited sentences"; metrics SUPPORTS 4, CONTRADICTS 1, NEI 1, ABSTRACT_UNAVAILABLE 1, NEEDS_REVIEW 1, UNCITED 1 (same as Phase 11 run 111); 9 expanders; 3 download buttons. Synthetic text — not accuracy |
+| 123 | start the server with the command printed by `python -m vericite app --dry-run --port 8599` plus `--server.headless true`; `GET /_stcore/health`, `GET /`, `netstat -ano` | health `ok` after 3.0 s; `/` HTTP 200; listening only on `127.0.0.1:8599`; stopped |
+| 124 | real-model exports (CPU, synthetic fixture) via `logic.export_csv` / `export_markdown` | CSV row `b1-s1-r2`: CONTRADICTS, evidence "Systolic blood pressure fell by 8 mmHg …", raw CONTRADICTS 0.9985, source `user_file`, git `38e97b5-dirty`; Markdown with limitations, "No overall accuracy is computed", counts table |
+| 125 | `python -B -m pytest` | **304 passed, 1 skipped** in 87.0 s (skipped = live API test; both real-model integration tests ran) |
+| 126 | Phase 12 approval review (read-only) → `docs/PHASE_12_APPROVAL_REVIEW.md` | NEEDS FIXES: B1 (user name in exports after a model-load failure; vacuous test) + R1–R6 |
+| 127 | fixes B1, R1–R6 (D-064). First attempt edited `logic.py` through a shell heredoc: `"\t"`/`"\r"` became raw control characters (SyntaxError) and one edit did not apply — the CLAUDE.md rule; repaired with a script file | fixed |
+| 128 | `pytest tests/test_app.py tests/test_check_report.py -k "not integration"` | first 5 expected failures (old expectations), then 2 bugs in the new tests (paragraph index 0; replacement one character short) → **57 passed** |
+| 129 | revert each fix in turn (B1, R1, R2, R3, R4 page, R4 export, R5, R6), `-B`, `__pycache__` cleared | each caught (1 failed); one intended control was a no-op (`set() or set(…)`) and was replaced by a real mutant (escaping set emptied → caught) |
+| 130 | `VERICITE_CHECKPOINT_DIR=$HOME/vericite_b1_probe python -m vericite check-report … --offline --abstracts … --device cpu` | exit 3; cause "cannot load rationale selector: FileNotFoundError (vericite_selector.json)"; user name in JSON: False, in stderr: False |
+| 131 | server start (serve check) | health `ok` after 3.0 s; `GET /` 200; listening only on `127.0.0.1` |
+| 132 | `python -B -m pytest -rs` | **311 passed, 1 skipped** in 87.4 s (skipped = live API test) |

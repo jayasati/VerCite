@@ -1,13 +1,13 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 11,
-  "phase_name": "Report-check engine (Phase 6 models on resolved citations)",
+  "current_phase": 12,
+  "phase_name": "Local app (upload, review, verify, export)",
   "phase_status": "APPROVED",
   "approved_scope": "Standalone local upload-and-check app (D-040): TXT/MD/DOCX (PDF excluded, D-049), numeric citations, Semantic Scholar abstract lookup by DOI, two-stage DeBERTa pipeline (D-046), JSON/CSV export; final held-out evaluation in Phase 12 (D-050). Spec: docs/PRODUCT_SPEC.md.",
   "compute_mode": "A_laptop_only",
   "compute_gate": "Start of Phase 4: pass if peak VRAM < 3.6 GB and projected <= 3 h per model; on failure stop and escalate (D-022), no automatic model switch",
   "python": "3.11.9 via py -3.11, venv at .venv",
-  "held_out_split": "official SciFact dev AND HealthVer test, both locked until the final-evaluation phase (Phase 12 per D-050)",
+  "held_out_split": "official SciFact dev AND HealthVer test, both locked until the final-evaluation phase (Phase 13 per D-062)",
   "phase_plan": {
     "0": "audit",
     "1": "foundation",
@@ -20,9 +20,9 @@
     "8": "report upload & text extraction + D1 fix (D-050)",
     "9": "citation & reference mapping",
     "10": "paper lookup & abstracts",
-    "11": "report-check engine & export",
-    "12": "final held-out evaluation: SciFact dev, HealthVer test, D-028 set (once, frozen)",
-    "13": "standalone app (Streamlit if P-14)",
+    "11": "report-check engine",
+    "12": "local app (Streamlit, D-061; renumbered by D-062)",
+    "13": "final held-out evaluation: SciFact dev, HealthVer test, D-028 set (once, frozen)",
     "14": "hardening, documentation, release"
   },
   "completed_phases": [
@@ -37,7 +37,8 @@
     8,
     9,
     10,
-    11
+    11,
+    12
   ],
   "approved_phases": [
     0,
@@ -51,23 +52,32 @@
     8,
     9,
     10,
-    11
+    11,
+    12
   ],
   "changed_files": [
+    ".streamlit/config.toml",
     "CLAUDE.md",
     "README.md",
     "docs/ARCHITECTURE.md",
     "docs/DECISIONS.md",
     "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_11.md",
+    "docs/PHASE_REPORTS/PHASE_12.md",
     "docs/PRODUCT_SPEC.md",
     "docs/PROJECT_STATE.json",
     "docs/PROJECT_STATE.md",
     "docs/TEST_LOG.md",
-    "tests/fixtures/check/*",
+    "requirements.txt",
+    "tests/test_app.py",
     "tests/test_check_report.py",
     "vericite/__main__.py",
-    "vericite/report/check.py"
+    "vericite/app/__init__.py",
+    "vericite/app/logic.py",
+    "vericite/app/streamlit_app.py",
+    "vericite/lookup/matching.py",
+    "vericite/lookup/resolve.py",
+    "vericite/report/check.py",
+    "docs/PHASE_12_APPROVAL_REVIEW.md"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -82,7 +92,8 @@
     "transformers": "5.21.0",
     "sentencepiece": "0.2.2",
     "matplotlib_dev": "3.11.2",
-    "gpu_usable_mib": 3299
+    "gpu_usable_mib": 3299,
+    "streamlit": "1.66.1"
   },
   "test_command": "python -m pytest",
   "health_check_command": "python -m vericite info",
@@ -307,6 +318,36 @@
       "phase": 11,
       "command": "python -B -m pytest",
       "result": "270 passed, 1 skipped"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 12,
+      "command": "pytest tests/test_app.py",
+      "result": "33 passed (incl. real-model page test)"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 12,
+      "command": "7 mutations (+3 re-runs after new tests)",
+      "result": "all caught after adding 3 tests"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 12,
+      "command": "server start via app command + health check",
+      "result": "ok after 3.0 s; 127.0.0.1 only"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 12,
+      "command": "python -B -m pytest",
+      "result": "304 passed, 1 skipped"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 12,
+      "command": "python -B -m pytest (after review fixes)",
+      "result": "311 passed, 1 skipped"
     }
   ],
   "actual_results": {
@@ -553,7 +594,8 @@
   },
   "blockers": [],
   "manual_checks_pending": [
-    "README setup in PowerShell on a team member's laptop"
+    "README setup in PowerShell on a team member's laptop",
+    "Phase 12 app: manual real-browser steps in docs/PHASE_12_APPROVAL_REVIEW.md (approved without them, D-065)"
   ],
   "decisions": [
     "D-001",
@@ -615,20 +657,23 @@
     "D-057",
     "D-058",
     "D-059",
-    "D-060"
+    "D-060",
+    "D-061",
+    "D-062",
+    "D-063",
+    "D-064",
+    "D-065"
   ],
   "pending_decisions": [
-    "P-14 Streamlit for the app (recommended)",
-    "P-16 second abstract source (optional)",
-    "P-17 manual candidate choice in the app (optional)"
+    "P-16 second abstract source (optional)"
   ],
-  "git_commit_if_any": "01e37a3 (Phase 10 + approval); 0436100 (Phases 8-9 + approvals); a2ff038 (Phase 7) and earlier",
+  "git_commit_if_any": "38e97b5 (Phase 11 + approval); 01e37a3 (Phase 10); 0436100 (Phases 8-9); a2ff038 (Phase 7) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": 12,
+  "next_allowed_phase": 13,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
@@ -667,7 +712,7 @@
     }
   },
   "team_tasks": [
-    "Build the real-report evaluation set per annotation/GUIDE.md and commit its labels before Phase 12 (D-028); annotation/labels/ is empty",
+    "Build the real-report evaluation set per annotation/GUIDE.md and commit its labels before Phase 13 (D-028, D-062); annotation/labels/ is empty",
     "Run README setup in PowerShell",
     "Set up a private Git remote / back up checkpoints"
   ],
@@ -697,11 +742,35 @@
     "phase6_artifacts_unchanged": true
   },
   "open_items_from_phase11_review": [
-    "git_commit is HEAD even with uncommitted changes -> mark '-dirty' (review #1)",
-    "models.detail.cause in exported JSON contains the absolute checkpoint path (review #2)",
-    "--device cuda without a GPU says 'models are not installed or cannot be loaded' (review #3)",
-    "PRODUCT_SPEC §7 names differ from code: source 'semantic_scholar_api', paper 'provider_paper_id' (review #4)",
-    "score_note does not mention evidence selector_score (review #5); unused import 'field' in check.py (#6)",
-    "CUDA_VISIBLE_DEVICES=\"\" does not hide the GPU here; earlier 'CPU' test-log runs used it (#7; use -1)"
-  ]
+    "FIXED in Phase 12: #1 git_commit '-dirty', #2 no checkpoint path in results, #6 unused import",
+    "#4 PRODUCT_SPEC §7 names differ from code: source 'semantic_scholar_api', paper 'provider_paper_id'",
+    "#5 score_note does not mention evidence selector_score",
+    "#7 CUDA_VISIBLE_DEVICES=\"\" does not hide the GPU here; earlier 'CPU' test-log runs used it (use -1)",
+    "#3 resolved in Phase 12 (D-064): a missing GPU is reported as 'no usable CUDA GPU; try the cpu device'"
+  ],
+  "app": {
+    "command": "python -m vericite app",
+    "url": "http://localhost:8501",
+    "bind": "127.0.0.1",
+    "uploads": "in memory only (Streamlit MemoryUploadedFileManager)",
+    "exports": [
+      "CSV",
+      "Markdown",
+      "JSON"
+    ]
+  },
+  "phase12_review": {
+    "document": "docs/PHASE_12_APPROVAL_REVIEW.md",
+    "initial_verdict": "NEEDS FIXES",
+    "fixed": [
+      "B1",
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6"
+    ],
+    "outstanding": "manual real-browser run by a teammate (not done before approval; team approved without it, D-065)"
+  }
 }

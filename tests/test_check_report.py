@@ -275,3 +275,16 @@ def test_integration_real_models_on_synthetic_fixture():
                 assert (row.verdict, row.verdict_reason, row.scores) == (NOT_ENOUGH_INFO, NO_EVIDENCE_SELECTED, None)
         else:
             assert row.verdict is None
+
+
+def test_git_commit_marks_uncommitted_changes(monkeypatch):
+    from vericite.report import check
+    answers = {("rev-parse", "--short", "HEAD"): "abc1234", ("status", "--porcelain"): ""}
+    monkeypatch.setattr(check, "run_git", lambda *args: answers[args])
+    assert check.git_commit() == "abc1234"
+    answers[("status", "--porcelain")] = " M vericite/pipeline.py"
+    assert check.git_commit() == "abc1234-dirty"
+    answers[("status", "--porcelain")] = "?? vericite/new_module.py"  # a new, uncommitted file (review R5)
+    assert check.git_commit() == "abc1234-dirty"
+    monkeypatch.setattr(check, "run_git", lambda *args: None)
+    assert check.git_commit() is None

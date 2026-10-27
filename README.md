@@ -4,9 +4,9 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 11 — a whole report can be checked from the command line: read (TXT, Markdown,
-> DOCX), citations mapped, abstracts fetched from Semantic Scholar and each cited sentence verified
-> by the two trained models. Final held-out evaluation and the app follow. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 12 — a local app (`python -m vericite app`) uploads a report, shows the citations it
+> found, fetches the cited abstracts, verifies each cited sentence with the two trained models and exports
+> CSV/Markdown. The final held-out evaluation (Phase 13) follows. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -109,7 +109,20 @@ An optional key goes in `.env` as `SEMANTIC_SCHOLAR_API_KEY=...` (never commit i
 cached for 30 days (`--refresh` to fetch again). A paper the service cannot be reached for is
 `ABSTRACT_UNAVAILABLE`, never "not found" — run the command again later.
 
-### Check a whole report (Phase 11, needs the two checkpoints; GPU optional)
+### The app (Phase 12)
+
+```bash
+python -m vericite app        # opens http://localhost:8501; Ctrl+C to stop
+```
+
+Upload a `.txt`, `.md` or `.docx` report → preview → **Find papers** → (optionally choose among candidate
+papers) → **Verify** → filter and open rows → download CSV / Markdown / JSON. Runs only on this computer
+(127.0.0.1, no usage statistics). The report stays in memory and is never saved; the only file written is
+the paper cache (`data/cache/papers.sqlite`, cleared from the sidebar). Demo without network: tick
+**Offline** and upload `tests/fixtures/check/synthetic_abstracts.json` in the sidebar, then the report
+`tests/fixtures/check/synthetic_report.md`. Walkthrough: `docs/PHASE_REPORTS/PHASE_12.md`.
+
+### Check a whole report from the command line (Phase 11, needs the two checkpoints; GPU optional)
 
 ```bash
 python -m vericite check-report my_report.docx --output result.json

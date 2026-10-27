@@ -87,6 +87,7 @@ class TitleDecision:
     outcome: str  # "resolved" | "ambiguous" | "not_found"
     paper: dict | None
     candidates: tuple[dict, ...]
+    papers: tuple[dict, ...] = ()  # full provider records behind `candidates`, same order (for a user's choice, D-063)
 
 
 def decide_title_match(papers: list[dict], cited_title: str, reference_text: str) -> TitleDecision:
@@ -97,10 +98,10 @@ def decide_title_match(papers: list[dict], cited_title: str, reference_text: str
     if len(plausible) == 1 and plausible[0].confident:
         return TitleDecision("resolved", plausible[0].paper, (plausible[0].summary(),))
     if plausible:
-        return TitleDecision("ambiguous", None, tuple(c.summary() for c in plausible))
+        return TitleDecision("ambiguous", None, tuple(c.summary() for c in plausible), tuple(c.paper for c in plausible))
     weak = [c for c in candidates if c.similarity >= WEAK]
     if weak:
-        return TitleDecision("ambiguous", None, tuple(c.summary() for c in weak))
+        return TitleDecision("ambiguous", None, tuple(c.summary() for c in weak), tuple(c.paper for c in weak))
     return TitleDecision("not_found", None, ())
 
 

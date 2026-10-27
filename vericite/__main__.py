@@ -150,14 +150,6 @@ def lookup_report(path: Path, offline: bool = False, abstracts: Path | None = No
     return 0
 
 
-def default_device() -> str:
-    try:
-        import torch
-    except ImportError:
-        return "cpu"
-    return "cuda" if torch.cuda.is_available() else "cpu"
-
-
 def check_report_command(path: Path, offline: bool, abstracts: Path | None, refresh: bool,
                          device: str, output: Path | None) -> int:
     """Phase 11: read, map, look up and verify a report; JSON to stdout or --output.
@@ -168,7 +160,7 @@ def check_report_command(path: Path, offline: bool, abstracts: Path | None, refr
     from vericite.lookup.cache import PaperCache, cache_path
     from vericite.lookup.resolve import Resolver, load_offline_abstracts
     from vericite.lookup.semantic_scholar import default_client
-    from vericite.report.check import check_mapping, load_models
+    from vericite.report.check import check_mapping, default_device, load_models
     from vericite.report.extract import ExtractionError, extract_upload
     from vericite.report.mapping import map_citations
 
@@ -201,6 +193,26 @@ def check_report_command(path: Path, offline: bool, abstracts: Path | None, refr
     return 0 if models.available else 3
 
 
+def app_command(port: int, dry_run: bool = False) -> int:
+    """Start the local Streamlit app (Phase 12, D-061): localhost only, no usage statistics."""
+    import subprocess
+
+    from vericite.config import REPO_ROOT
+
+    command = [sys.executable, "-m", "streamlit", "run", str(REPO_ROOT / "vericite" / "app" / "streamlit_app.py"),
+               "--server.address", "127.0.0.1", "--server.port", str(port), "--browser.gatherUsageStats", "false"]
+    if dry_run:
+        print(" ".join(command))
+        return 0
+    try:
+        import streamlit  # noqa: F401
+    except ImportError:
+        print("Streamlit is not installed: python -m pip install -r requirements.txt", file=sys.stderr)
+        return 2
+    print(f"VeriCite app: http://localhost:{port}  (Ctrl+C to stop)")
+    return subprocess.call(command, cwd=REPO_ROOT)
+
+
 def clear_paper_cache() -> int:
     from vericite.lookup.cache import cache_path, clear_cache
 
@@ -229,6 +241,9 @@ def main(argv: list[str] | None = None) -> int:
     check_parser.add_argument("--refresh", action="store_true", help="ignore cached answers and fetch again")
     check_parser.add_argument("--device", choices=("cpu", "cuda"), help="default: cuda if available, else cpu")
     check_parser.add_argument("--output", type=Path, help="write the JSON here instead of printing it")
+    app_parser = commands.add_parser("app", help="start the local VeriCite app in your browser (Streamlit, localhost only)")
+    app_parser.add_argument("--port", type=int, default=8501)
+    app_parser.add_argument("--dry-run", action="store_true", help="print the Streamlit command instead of running it")
     commands.add_parser("clear-cache", help="delete the local paper cache (data/cache/papers.sqlite)")
     commands.add_parser("download", help="download SciFact and HealthVer into data/raw")
     commands.add_parser("prepare", help="validate raw data, split, build examples")
@@ -256,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
         return lookup_report(args.file, args.offline, args.abstracts, args.refresh)
     if args.command == "check-report":
         return check_report_command(args.file, args.offline, args.abstracts, args.refresh, args.device, args.output)
+    if args.command == "app":
+        return app_command(args.port, args.dry_run)
     if args.command == "clear-cache":
         return clear_paper_cache()
     if args.command == "download":

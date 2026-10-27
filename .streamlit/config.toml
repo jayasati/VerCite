@@ -1,0 +1,9 @@
+# VeriCite app settings (Phase 12, D-061). Local only, no usage statistics.
+[server]
+address = "127.0.0.1"
+headless = false
+maxUploadSize = 5  # MB; the extractor's own limit is 5 MB too
+
+[browser]
+gatherUsageStats = false
+serverAddress = "localhost"

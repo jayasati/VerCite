@@ -20,3 +20,10 @@ transformers==5.21.0
 # sentencepiece: the DeBERTa-v3 tokenizer is a SentencePiece model (spm.model); required
 #   by the model card and D-022.
 sentencepiece==0.2.2
+
+# --- Local app (Phase 12, D-061; team approved P-14) ---
+# streamlit: the browser interface (upload, tables, expanders, downloads) in plain Python, with
+#   AppTest for automated UI tests. Writing this by hand (http.server + HTML/JS + multipart
+#   parsing) would be far more code to test. Runs on 127.0.0.1 only; usage statistics are off
+#   (.streamlit/config.toml and the `app` command). Uploads are held in memory, not on disk.
+streamlit==1.66.1

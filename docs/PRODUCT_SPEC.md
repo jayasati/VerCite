@@ -180,7 +180,10 @@ run without the network. A second source (e.g. PubMed for biomedical papers) is 
   are retried next time), expiring after 30 days. **No report text, no claims, no results, no API key.** Cleared with
   `python -m vericite clear-cache` or the app's "Clear cache" button.
 - **No telemetry:** Streamlit's usage statistics are switched off in the repository's
-  `.streamlit/config.toml` (`browser.gatherUsageStats = false`) if P-14 is approved.
+  `.streamlit/config.toml` and in `python -m vericite app` (`browser.gatherUsageStats false`, D-061).
+- **Uploads (built, Phase 12):** Streamlit holds the uploaded file in memory
+  (`MemoryUploadedFileManager`); VeriCite never writes it. Exports contain no API key, cache path or
+  machine path.
 - **Logs** contain counts and error codes, never report sentences.
 
 ## 10. Limitations shown in the app

@@ -38,6 +38,10 @@ class Resolution:
     abstract_sentences: tuple[str, ...] = ()
     provenance: dict | None = None
     candidates: tuple[dict, ...] = ()
+    candidate_papers: tuple[dict, ...] = ()  # full records behind `candidates` (with abstracts), same order
+
+
+SELECTABLE_REASONS = ("ambiguous_match", "title_mismatch", "doi_not_found_title_matched")
 
 
 def paper_record(data: dict) -> dict:
@@ -45,6 +49,10 @@ def paper_record(data: dict) -> dict:
             "doi": (data.get("externalIds") or {}).get("DOI"), "title": data.get("title"),
             "year": data.get("year"), "authors": [a.get("name") for a in data.get("authors") or [] if isinstance(a, dict)],
             "url": data.get("url")}
+
+
+def lookup_provenance(source: str, retrieved_at: str, lookup: str) -> dict:
+    return {"provider": PROVIDER, "source": source, "retrieved_at": retrieved_at, "lookup": lookup}
 
 
 def failure_resolution(number: int, response, lookup: str, query: str) -> Resolution:
@@ -123,7 +131,8 @@ class Resolver:
             if outcome == FOUND:
                 if not doi_paper_matches_reference(data, entry.title, entry.raw_text):
                     return Resolution(number, NEEDS_REVIEW, "title_mismatch", "title_mismatch", "doi", entry.doi,
-                                      paper=paper_record(data), candidates=(paper_record(data),))
+                                      paper=paper_record(data), candidates=(paper_record(data),),
+                                      provenance=lookup_provenance(source, retrieved_at, "doi"), candidate_papers=(data,))
                 return with_abstract(number, data, "doi", entry.doi, source, retrieved_at)
             # DOI unknown to the provider: try the title if we have a reliable one, else not found.
             if not entry.title:
@@ -148,10 +157,12 @@ class Resolver:
             return failure_resolution(number, response, "title", entry.title)
         decision = decide_title_match(data.get("data", []), entry.title, entry.raw_text)
         if decision.outcome == "resolved":
-            return with_abstract(number, decision.paper, "title", entry.title, source, retrieved_at, decision.candidates)
+            resolution = with_abstract(number, decision.paper, "title", entry.title, source, retrieved_at, decision.candidates)
+            return replace(resolution, candidate_papers=(decision.paper,))
         if decision.outcome == "ambiguous":
             return Resolution(number, NEEDS_REVIEW, "ambiguous_match", "ambiguous", "title", entry.title,
-                              candidates=decision.candidates)
+                              candidates=decision.candidates, candidate_papers=decision.papers,
+                              provenance=lookup_provenance(source, retrieved_at, "title"))
         return Resolution(number, CITATION_NOT_FOUND, "title_not_found", "not_found", "title", entry.title)
 
 
@@ -174,6 +185,37 @@ def lookup_mapping(mapping: ReportMapping, resolver: Resolver) -> tuple[ReportMa
         rows.append(replace(row, status=status, review_reason=res.reason, retrieval_status=res.retrieval_status,
                             paper=res.paper, abstract_provenance=res.provenance))
     return replace(mapping, rows=tuple(rows), resolutions=tuple(resolutions.values())), resolutions
+
+
+def select_candidate(mapping: ReportMapping, reference_number: int, index: int) -> ReportMapping:
+    """The user chose candidate `index` for a reference waiting in review (P-17, D-063).
+
+    Only that reference's lookup-review rows change (Phase 9 review rows never do). The chosen
+    paper goes through the same abstract handling as an automatic match, and the provenance
+    records that a person chose it. Verification happens later, as for any resolved row.
+    """
+    current = next((r for r in mapping.resolutions if r.reference_number == reference_number), None)
+    if current is None or current.status != NEEDS_REVIEW or current.reason not in SELECTABLE_REASONS:
+        raise ValueError(f"reference {reference_number} has no candidates to choose from")
+    if not 0 <= index < len(current.candidate_papers):
+        raise ValueError(f"reference {reference_number} has no candidate {index}")
+    before = current.provenance or {}
+    chosen = with_abstract(reference_number, current.candidate_papers[index], "user_selected_candidate",
+                           current.query_sent, before.get("source", "unknown"), before.get("retrieved_at", "unknown"),
+                           current.candidates)
+    chosen = replace(chosen, candidate_papers=current.candidate_papers,
+                     provenance={**chosen.provenance, "selected_by": "user", "candidate_index": index,
+                                 "review_reason_before": current.reason})
+    rows = []
+    for row in mapping.rows:
+        if (row.reference_number == reference_number and row.status == NEEDS_REVIEW
+                and row.review_reason == current.reason and row.retrieval_status != "not_attempted"):
+            row = replace(row, status=None if chosen.status == RESOLVED else chosen.status, review_reason=chosen.reason,
+                          retrieval_status=chosen.retrieval_status, paper=chosen.paper,
+                          abstract_provenance=chosen.provenance)
+        rows.append(row)
+    resolutions = tuple(chosen if r.reference_number == reference_number else r for r in mapping.resolutions)
+    return replace(mapping, rows=tuple(rows), resolutions=resolutions)
 
 
 def load_offline_abstracts(path: Path) -> dict:

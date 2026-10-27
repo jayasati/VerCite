@@ -735,7 +735,69 @@ lower case, only letters/digits, spaces collapsed). Measured on hand-made title 
   CLI output reproduced. Seven small open items recorded in `PROJECT_STATE.json`
   (`open_items_from_phase11_review`), not fixed in this approval.
 
+## D-061 — Local app with Streamlit (2026-10-27, team; resolves P-14)
+- **Chosen by the team** at the start of Phase 12: Streamlit (Phase 7's recommendation) over a
+  standard-library web page. `streamlit==1.66.1` added to `requirements.txt` with its reason; the
+  install added only new packages (pip freeze before/after: torch, transformers, scikit-learn,
+  sentencepiece unchanged).
+- **Shape:** `vericite/app/logic.py` (plain functions: upload, preview tables, lookup, candidate choice,
+  verification, summary, filters, row details, CSV/Markdown/JSON export, cache housekeeping) and
+  `vericite/app/streamlit_app.py` (a thin page that only calls them). Start: `python -m vericite app`.
+- **Local only:** `--server.address 127.0.0.1`, `--browser.gatherUsageStats false` in the command and in
+  `.streamlit/config.toml`; upload limit 5 MB (same as the extractor). No accounts, no cloud, no chat,
+  no other project.
+- **Uploads stay in memory:** Streamlit's server stores uploads in `MemoryUploadedFileManager`
+  (checked in the installed source, `streamlit/web/server/server.py`); VeriCite never writes them.
+  Results exist only in the session until downloaded. The paper cache is the only file written.
+- **Results shown** with one "Result" value per row: the verdict (SUPPORTS / CONTRADICTS / NEI) when
+  the model ran, otherwise the status; `NEEDS_REVIEW` with reason `unsupported_citation_style` is shown
+  as `UNSUPPORTED_CITATION_STYLE` (display only; the stored status is unchanged). NEI is the
+  "not enough information" verdict. Counts only — no overall accuracy or report score.
+- **Exports:** CSV (UTF-8 with BOM so Excel shows Greek letters; one row per sentence-reference pair or
+  uncited sentence), a readable Markdown summary, and the full JSON. No API key, no cache path, no
+  machine path.
+- **Models** are loaded once per app run and device (`st.cache_resource`); a failed load is not
+  cached, and the other steps' results stay on the page.
+- **Phase 11 review items fixed here** (they affect what is exported): #1 `git_commit` now ends in
+  `-dirty` when tracked files have uncommitted changes; #2 a model-load failure no longer puts the
+  absolute checkpoint path in results (`<checkpoint_dir>`); #6 unused import removed. `check.py` also gains
+  `verify_mapping` (verification on an already looked-up mapping) and `default_device`; Phase 11
+  behaviour is unchanged (its tests pass unmodified).
+
+## D-062 — Phase renumbering: app = Phase 12, final held-out evaluation = Phase 13 (2026-10-27, team)
+- The team's Phase 12 prompt builds the app; the plan (D-050) had Phase 12 = final evaluation.
+  Chosen: follow the prompt. **12 app · 13 final held-out evaluation (SciFact dev, HealthVer test,
+  D-028 set; once, frozen) · 14 hardening, documentation, release.** The app reads no held-out data,
+  so the order does not affect the evaluation.
+
+## D-063 — Users may choose among lookup candidates (2026-10-27, team; resolves P-17)
+- For references in `NEEDS_REVIEW` with candidates (`ambiguous_match`, `title_mismatch`,
+  `doi_not_found_title_matched`), the app lists them; the default is "Keep for review". A chosen paper
+  goes through the normal abstract handling (no abstract → `ABSTRACT_UNAVAILABLE`) and is then verified
+  like any resolved pair. Its provenance records `selected_by: user`, `candidate_index`,
+  `review_reason_before`; tables and exports show "paper chosen by: you (candidate choice)".
+- Implementation: `vericite/lookup/resolve.py` `select_candidate`; resolutions keep the full candidate
+  records (`candidate_papers`, from the same lookup — no new request). Only that reference's
+  lookup-review rows change; Phase 9 review rows never do (tested).
+
+## D-064 — Phase 12 approval-review fixes (2026-10-27, team: "fix B1 and R1-R6")
+- **B1** A model-load failure is reported as "cannot load <model>: <ErrorType> (<file name>)" (or "no usable
+  CUDA GPU; try the cpu device"); the chained error text, which repeated the path in escaped form with the
+  Windows user name, is no longer used (`check.load_failure_cause`). Tests now check for the user name itself.
+- **R1** Summary counts every row: pairs + cited sentences without a single reference (`ambiguous_marker`,
+  author-year) + uncited = rows; the extra group is named in the page and the Markdown export.
+- **R2** Upload change detection uses Streamlit's `file_id`, not name + size.
+- **R3** CSV text cells starting with `=`, `+`, `-`, `@`, tab or carriage return get a leading `'`.
+- **R4** All report, reference and paper text shown with Markdown (page, expander labels, radio labels,
+  errors, Markdown export) is escaped character by character (`logic.md`): no links, remote images, math,
+  headings or tables can come from a report. The paper link is shown only for semanticscholar.org URLs.
+- **R5** `git_commit` marks `-dirty` for untracked (not git-ignored) files too.
+- **R6** Changing a candidate choice clears earlier results until Verify is pressed again.
+
+## D-065 — Phase 12 approved (2026-10-27, team)
+- Approved after the approval review and its fixes (D-064); suite 311 passed / 1 skipped (live API).
+- Approved **before** the manual real-browser run; that run stays a pending manual check for a teammate.
+
 ## Pending decisions (need team approval; not decided)
-- P-14 Use Streamlit for the app (new dependency)? Recommended over FastAPI + HTML page.
 - P-16 Second abstract source (e.g. PubMed) when Semantic Scholar has none? Optional.
-- P-17 Let the user choose the right paper among candidates in the app? Optional (Phase 12).
+- (P-14 resolved by D-061; P-17 resolved by D-063.)

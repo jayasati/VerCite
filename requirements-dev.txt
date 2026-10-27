@@ -1,0 +1,10 @@
+# VeriCite development dependencies (Phase 1).
+#
+# The vericite package itself uses only the Python standard library so far.
+# Heavy ML packages (torch, transformers) are added in a later phase, with a
+# written reason, when the training code needs them.
+
+# Test runner. The standard library's unittest would work, but pytest gives plain
+# `assert` statements, readable failure messages and the tmp_path / monkeypatch
+# fixtures the config tests rely on.
+pytest>=8.0,<9

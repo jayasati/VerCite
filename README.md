@@ -1,0 +1,73 @@
+# VeriCite
+
+VeriCite checks whether a cited paper's **abstract** supports a claim sentence, and
+answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
+sentences it used as evidence.
+
+> **Status:** Phase 1 — development foundation only. There is no verification logic,
+> dataset or trained model yet. See `docs/PROJECT_STATE.md`.
+
+**Limitations:** it reads abstracts only (not full text, tables or figures), it will
+be trained on biomedical data, its confidence scores are not calibrated, and its
+predictions can be wrong.
+
+## Setup (once per laptop)
+
+Needs **Python 3.11** (newer versions lack reliable PyTorch support for later
+phases) and Git. On Windows the `py` launcher selects the version.
+
+```bash
+git clone <repo-url> VerCite      # or open your existing copy
+cd VerCite
+py -3.11 -m venv .venv            # macOS/Linux: python3.11 -m venv .venv
+```
+
+Activate the environment:
+
+| Shell | Command |
+|---|---|
+| PowerShell | `.venv\Scripts\Activate.ps1` |
+| Git Bash | `source .venv/Scripts/activate` |
+| macOS/Linux | `source .venv/bin/activate` |
+
+Then install the development tools:
+
+```bash
+python -m pip install -r requirements-dev.txt
+```
+
+Optional: `cp .env.example .env` and edit it to change where data, checkpoints and
+reports are stored. Without `.env`, the defaults in `.env.example` are used. VeriCite
+needs no API keys.
+
+## Run
+
+Always run commands from the repository root, with the environment active.
+
+```bash
+python -m vericite info       # health check: version, resolved folders, seed
+```
+
+Expected: it prints `VeriCite 0.1.0`, the three folders (they may say
+`not created yet`), the seed, and `heavy ML modules loaded: none`.
+
+## Test
+
+```bash
+python -m pytest
+```
+
+Expected: all tests pass. Tests use only the tiny synthetic file
+`tests/fixtures/sample_claims.jsonl`, never a real dataset.
+
+## Folders
+
+| Folder | What it holds | In Git? |
+|---|---|---|
+| `vericite/` | the Python package (all project code) | yes |
+| `tests/` | automated tests and tiny synthetic fixtures | yes |
+| `docs/` | project brief, decisions, state, phase reports, test log | yes |
+| `data/` | downloaded and processed datasets (created in later phases) | no |
+| `checkpoints/` | trained model weights (later phases) | no |
+| `reports/generated/` | generated metrics and plots (later phases) | no |
+| `.venv/` | your local Python environment | no |

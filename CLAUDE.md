@@ -33,6 +33,10 @@ citation. Labels: SUPPORTS / CONTRADICTS / NEI. Two stages:
 - Code is for final-year students: small functions, descriptive names, comments only
   where logic is non-obvious.
 
+## Commands (from repo root, `.venv` active; see README.md)
+- Tests: `python -m pytest`
+- Health check: `python -m vericite info`
+
 ## Stated limitations (keep in UI and reports)
 Abstracts only (not full text, tables, figures); trained on biomedical data;
 confidence is not calibrated; predictions can be wrong.

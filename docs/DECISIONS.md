@@ -68,6 +68,26 @@ an entry; add a new one that supersedes it.
   training time, dataset surprises, or the time the team needs to understand the
   code for the viva. Those set the real pace.
 
+## D-009 — Phase 1 is foundation only; data moves to Phase 2 (2026-10-27, team)
+- **Context:** The Phase 1 prompt the team ran says "Do not download full datasets".
+  The plan in PHASE_00 §11 had data download in Phase 1.
+- **Chosen:** Follow the team's prompt. Revised plan:
+  1 foundation · 2 data (download, loaders, train/val split, stats) ·
+  3 example builders, BM25, baselines, **compute gate** · 4 rationale selector ·
+  5 label predictor + pipeline · 6 `predict` CLI demo · 7 final evaluation.
+- **Consequences:** The compute gate in D-003 now happens in Phase 3, not Phase 2.
+  Verifying that SciFact test labels are absent (D-005) happens in Phase 2.
+
+## D-010 — Minimal foundation choices (2026-10-27, Phase 1)
+- **Chosen:** No installable package; run from the repo root with `python -m vericite`.
+  `pyproject.toml` holds only pytest settings. Settings come from env vars, then a
+  `.env` file (read by ~15 lines of stdlib code), then defaults. One dev dependency:
+  `pytest`. A `.gitattributes` keeps LF line endings.
+- **Reason:** Smallest thing that works. `python-dotenv` was not needed for a
+  KEY=VALUE reader; packaging/`pip install -e .` adds steps a new member can get wrong.
+- **Consequences:** Commands must be run from the repository root (documented in
+  README). Revisit only if a later phase needs installation.
+
 ## Pending decisions (need team approval; not decided)
 - P-5 Demonstration interface: CLI only (recommended default), or a minimal local
   API/page. Decide before the demo phase.

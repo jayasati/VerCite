@@ -2,13 +2,16 @@
 
 *Only approved decisions go here. See docs/DECISIONS.md for why.*
 
-## Current actual state (2026-10-27, end of Phase 0)
-- `VerCite/` is a Git repository (branch `main`, no remote, no commits yet).
-- It contains only project-memory documents and `.gitignore`. **No VeriCite code yet.**
+## Current actual state (2026-10-27, end of Phase 1)
+- `VerCite/` is a Git repository (branch `main`, no remote).
 - VeriCite is a **standalone verifier** (D-004). It does not integrate with any
   research assistant; it takes (claim sentence, abstract text) as input.
+- What exists (D-010): `vericite/` with `config.py` (settings from env / `.env` /
+  defaults), `labels.py` (the three label names), `__main__.py` (`python -m vericite
+  info` health check). `tests/` with 10 tests and a synthetic fixture.
+  No verification logic, data or models yet.
 
-## Planned shape (approved direction; files do not exist yet)
+## Planned shape (approved direction; only vericite/, tests/, docs/ exist so far)
 ```
 VerCite/
   vericite/            python package: data loading, splits, BM25, models, pipeline, eval
@@ -22,7 +25,7 @@ VerCite/
   docs/                hand-written docs and summarised results (committed)
 ```
 
-## Pipeline (to be built in Phases 2–4)
+## Pipeline (to be built in Phases 3–5, see D-009)
 ```
 claim + abstract
   -> split abstract into sentences

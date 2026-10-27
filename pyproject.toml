@@ -1,0 +1,8 @@
+# VeriCite is not packaged for installation; this file only holds tool settings.
+# Run everything from the repository root (see README.md).
+
+[tool.pytest.ini_options]
+# Lets tests `import vericite` without installing the package.
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"

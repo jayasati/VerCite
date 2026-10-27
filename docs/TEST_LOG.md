@@ -31,3 +31,34 @@ No VeriCite tests exist yet (no code).
 |---|---|---|
 | 11 | `py -3.11 --version` | Python 3.11.9 |
 | 12 | `git init -b main` in `VerCite/` | "Initialized empty Git repository"; untracked: `.gitignore`, `CLAUDE.md`, `docs/` |
+
+## 2026-10-27 — Phase 1 (foundation)
+
+**Environment:** same laptop; Git Bash; `VerCite/.venv` with Python 3.11.9, pip 24.0.
+
+| # | Command (from repo root) | Result |
+|---|---|---|
+| 13 | `py -3.11 -m venv .venv` | created; `.venv/Scripts/python.exe --version` → Python 3.11.9 |
+| 14 | `.venv/Scripts/python.exe -m pip install -q -r requirements-dev.txt` | installed; `pytest --version` → pytest 8.4.2 (pip printed an upgrade notice only) |
+| 15 | `.venv/Scripts/python.exe -m pytest` | `collected 10 items` … `10 passed in 0.22s`, exit 0 |
+| 16 | `.venv/Scripts/python.exe -m vericite info` | exit 0; printed `VeriCite 0.1.0 (Python 3.11.9)`, data/checkpoint/reports dirs under the repo root `[not created yet]`, `seed 42`, `heavy ML modules loaded: none` |
+| 17 | `VERICITE_SEED=5 .venv/Scripts/python.exe -m vericite info` | printed `seed 5` (env override works) |
+| 18 | `.venv/Scripts/python.exe -m vericite` (no command) | usage error, exit 2 (expected) |
+| 19 | `cd docs && ../.venv/Scripts/python.exe -m vericite info` | `No module named vericite` — must run from repo root (documented) |
+| 20 | `git status --short --untracked-files=all` | only new source/doc files listed; `.venv/`, `.pytest_cache/`, `__pycache__/` correctly ignored |
+
+Pytest output (run 15, verbatim):
+```
+platform win32 -- Python 3.11.9, pytest-8.4.2, pluggy-1.7.0
+rootdir: C:\Users\jayra\Desktop\VerCite
+configfile: pyproject.toml
+testpaths: tests
+collected 10 items
+
+tests\test_cli.py ..                                                     [ 20%]
+tests\test_config.py .....                                               [ 70%]
+tests\test_sample_fixture.py ...                                         [100%]
+
+============================= 10 passed in 0.22s ==============================
+```
+Not run: README setup steps in PowerShell (only Git Bash was used).

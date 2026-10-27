@@ -43,4 +43,5 @@ Compute: **laptop only** (Option A, D-003), with a measured go/no-go gate in Pha
 - Predictions can be wrong; VeriCite is a reading aid, not a judge.
 
 ## Open questions for the team
-See "Questions requiring approval" in `docs/PROJECT_STATE.md`.
+See "Blockers" in `docs/PROJECT_STATE.md` and "Pending decisions" in
+`docs/DECISIONS.md`.

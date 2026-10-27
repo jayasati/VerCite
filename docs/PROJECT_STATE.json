@@ -2,7 +2,7 @@
   "last_updated": "2026-10-27",
   "current_phase": 6,
   "phase_name": "Two-model pipeline and its validation",
-  "phase_status": "COMPLETED_WAITING_FOR_APPROVAL",
+  "phase_status": "APPROVED",
   "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI and verify-report command for generated reports (D-017). No research-assistant integration.",
   "compute_mode": "A_laptop_only",
   "compute_gate": "Start of Phase 4: pass if peak VRAM < 3.6 GB and projected <= 3 h per model; on failure stop and escalate (D-022), no automatic model switch",
@@ -34,7 +34,8 @@
     2,
     3,
     4,
-    5
+    5,
+    6
   ],
   "changed_files": [
     "vericite/pipeline.py",
@@ -493,19 +494,20 @@
     "D-035",
     "D-036",
     "D-037",
-    "D-038"
+    "D-038",
+    "D-039"
   ],
   "pending_decisions": [
     "P-5 demo web page (decide before Phase 6)",
     "Optional: one more selector run (2 epochs, schedule completed)"
   ],
-  "git_commit_if_any": "10102ad (P-12) and earlier; Phase 6 not committed",
+  "git_commit_if_any": "ddc09b8 (Phase 6, awaiting approval); 10102ad (P-12); 25efb2c (Phase 5) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": null,
+  "next_allowed_phase": 7,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",
@@ -549,5 +551,8 @@
     "Set up a private Git remote / back up checkpoints"
   ],
   "label_predictor_in_use": "checkpoints/finetuned/phase5_label_predictor_seed42",
-  "next_phase_after_approval": 7
+  "open_items_from_phase6_review": [
+    "D1: corrupted checkpoint raises raw SafetensorError instead of PipelineLoadError (fix + test early in next code phase)",
+    "R1: back up the two checkpoint folders"
+  ]
 }

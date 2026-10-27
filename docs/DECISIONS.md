@@ -470,6 +470,10 @@ an entry; add a new one that supersedes it.
   dev full pipeline. HealthVer snippets are split by `vericite/text.py` (simple rule-based).
 - No re-tuning for HealthVer (the selector's low acceptance there is reported, not fixed).
 
+## D-039 — Phase 6 approved (2026-10-27, team, after reviewing docs/PHASE_06_APPROVAL_REVIEW.md)
+- Accepted with open items: D1 (corrupted checkpoint raises raw `SafetensorError`, not
+  `PipelineLoadError`) to fix with a test early in the next code phase; R1 back up checkpoints.
+
 ## Pending decisions (need team approval; not decided)
 - P-5 Demonstration interface: the command-line tools are settled (D-017); still open
   is whether to also add a minimal local web page. Decide before Phase 6.

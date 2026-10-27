@@ -9,6 +9,10 @@ citation. Labels: SUPPORTS / CONTRADICTS / NEI. Two stages:
 1. Rationale selector: (claim, one abstract sentence) -> P(evidence). Keep at most 3
    sentences above a threshold tuned on the **validation** split.
 2. Label predictor: (claim, selected evidence) -> SUPPORTS / CONTRADICTS / NEI.
+Phase 6 wraps this in `verify-report`: split a generated report into cited sentences,
+fetch cited abstracts by DOI, run the pipeline per pair (D-017). Never report an
+accuracy figure for generated reports; none is measured. Optional `--search` for
+uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
 
 ## Invariants (do not break without a dated entry in docs/DECISIONS.md)
 - Work in small phases. Stop at the end of each phase and wait for approval.

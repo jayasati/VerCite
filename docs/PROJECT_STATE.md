@@ -11,11 +11,12 @@
 | Python | 3.11.9 venv at `.venv/`; no ML packages installed yet |
 | Held-out split | official SciFact dev, integrity-checked only, untouched until final evaluation (D-005) |
 | Next allowed phase | **Phase 3 — BM25, baselines, compute gate**; prompt in `docs/NEXT_PHASE_PROMPT.md`; start when the team says so |
-| Git | branch `main`, no remote; Phase 0 `4e18efe`, Phase 1 `4ef1eb8`, Phase 2 committed after this update (hash in the next state update) |
+| Git | branch `main`, no remote; Phase 0 `4e18efe`, Phase 1 `4ef1eb8`, Phase 2 `b543c0b` |
 
 ## Phase plan (D-009, D-011)
 0 audit ✔ · 1 foundation ✔ · 2 data + examples ✔ · 3 BM25 + baselines + compute gate ·
-4 rationale selector · 5 label predictor + pipeline · 6 `predict` CLI demo ·
+4 rationale selector · 5 label predictor + pipeline · 6 demo: `predict` +
+`verify-report` for generated reports (D-017), stretch: `--search` (D-018) ·
 7 final evaluation
 
 ## Completed work

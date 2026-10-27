@@ -13,6 +13,8 @@ check the decision.
 ## Users
 - A student or researcher who has a sentence and the abstract it cites, and wants to
   know whether to trust the citation or check it by hand.
+- Someone holding an AI-generated report (e.g. from ChatGPT) who wants to know which of
+  its citations hold up, which don't, and which can't be found.
 - The project team and examiners, who need reproducible evaluation numbers.
 
 ## Approved scope
@@ -23,8 +25,16 @@ check the decision.
 4. Open-retrieval setting: BM25 over the SciFact corpus to find candidate abstracts.
 5. Evaluation: official SciFact **dev** split as the held-out set (once, at the end),
    HealthVer cross-domain, simple baselines for comparison.
-6. Demonstration: a command-line `predict` tool over (claim, abstract). Whether a
-   minimal local API/page is added is undecided (P-5).
+6. Demonstration (Phase 6, D-017):
+   - `predict`: check one (claim, abstract) pair;
+   - `verify-report`: check every cited sentence of a generated report (e.g. from
+     ChatGPT) against the abstracts of its cited papers, fetched by DOI. Reports
+     citations that cannot be found or have no abstract separately from NEI.
+     Uncited sentences are listed, not judged.
+   - Stretch goal (D-018): `verify-report --search` looks up papers for uncited
+     sentences via Semantic Scholar (opt-in, sends sentence text) and reports
+     search-based findings separately.
+   Whether a minimal local web page is added is undecided (P-5).
 
 Compute: **laptop only** (Option A, D-003), with a measured go/no-go gate in Phase 2.
 
@@ -41,6 +51,9 @@ Compute: **laptop only** (Option A, D-003), with a measured go/no-go gate in Pha
   topics) is untested until measured.
 - Model confidence is not calibrated probability.
 - Predictions can be wrong; VeriCite is a reading aid, not a judge.
+- Report verification: long sentences that make several claims are judged as a whole;
+  a citation that cannot be found is reported, not judged; there is no measured
+  accuracy for generated reports (no labelled data for them).
 
 ## Open questions for the team
 See "Blockers" in `docs/PROJECT_STATE.md` and "Pending decisions" in

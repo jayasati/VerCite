@@ -134,6 +134,61 @@ an entry; add a new one that supersedes it.
 
 ## D-016 — Phase 2 approved (2026-10-27, team)
 
+## D-017 — Phase 6 adds "verify a report" (2026-10-27, team: "yes add verify report to phase 6")
+- **Context:** The team wants to give VeriCite a generated report (e.g. from ChatGPT) and
+  check its citations. The trained pipeline only judges one (sentence, abstract) pair,
+  so a report needs steps before and after it.
+- **Chosen:** Phase 6 delivers a command `python -m vericite verify-report <report>`:
+  1. Input: a plain-text report with numbered citation markers like `[3]`, plus a
+     reference list giving a DOI per number.
+  2. Split the report into sentences; link each sentence to the markers it contains.
+     Plain Python (regex), no language model.
+  3. Fetch each cited paper's abstract by DOI from the Semantic Scholar API over the
+     standard library (`urllib`), cache it locally (git-ignored), and split it into
+     sentences. An offline option lets the user supply abstracts in a file (for tests,
+     demos without internet, and papers the API cannot resolve).
+  4. Run the trained pipeline on every (sentence, cited abstract) pair.
+  5. Output one row per pair: sentence, reference, verdict, evidence sentences, score;
+     printed and saved under `reports/generated/`.
+- **Outcomes beyond the three labels** (these are not NEI):
+  `CITATION_NOT_FOUND` (the DOI does not resolve; possibly fabricated),
+  `NO_ABSTRACT` (the paper exists but has no abstract available). Sentences without any
+  citation marker are listed as uncited, not judged.
+- **Not included:** language-model claim splitting, full-text or PDF reading, titles-only
+  reference matching (may be considered in Phase 6 as a separate decision), any web UI
+  (P-5 stays open).
+- **Honesty rule:** there is no labelled dataset of ChatGPT reports, so Phase 6 reports
+  no accuracy figure for report verification. It is tested with unit tests (fixtures,
+  no network) and a documented manual demo. Accuracy claims come only from SciFact and
+  HealthVer evaluation.
+- **Data sent outside:** only DOIs are sent to Semantic Scholar, never report text.
+- **Consequences:** Phase 6 grows (report parsing, abstract fetching and sentence
+  splitting, output). Training phases (3–5) are unchanged. New limitations: compound
+  sentences are judged as a whole; abstracts we split ourselves may be split less cleanly
+  than SciFact's.
+
+## D-018 — Stretch goal: `--search` for uncited sentences (2026-10-27, team: "add option 2 as stretch goal")
+- **Context:** A report with no citations would only get "uncited — not checked" for
+  every sentence (D-017 default).
+- **Chosen:** Default stays as D-017: uncited sentences are listed, not judged. As a
+  **stretch goal**, built in Phase 6 only after the citation path works and is tested,
+  `verify-report --search` may: search the Semantic Scholar API with the uncited
+  sentence's text, take the top 3–5 papers with abstracts, run the pipeline on each,
+  and report what was found.
+- **Rules:**
+  - Opt-in only. Without `--search`, nothing but DOIs leaves the laptop (D-017).
+    With it, the text of uncited sentences is sent to Semantic Scholar; the
+    command and README must say so.
+  - Results are labelled **search-based** and shown separately from verified
+    citations. Wording: "found support in …", "found contradiction in …",
+    "no relevant evidence found". "Nothing found" never means "false".
+  - A simple rule skips sentences that make no checkable claim (e.g. no content beyond
+    framing); its exact form is decided in Phase 6.
+  - No accuracy figure is claimed for search mode. The measurable version of the same
+    idea is the BM25 open-retrieval evaluation on SciFact (Phases 3 and 7).
+- **Consequences:** If time runs short, the stretch goal is dropped without affecting
+  the rest of the project; that outcome must be recorded, not hidden.
+
 ## Pending decisions (need team approval; not decided)
 - P-5 Demonstration interface: CLI only (recommended default), or a minimal local
   API/page. Decide before the demo phase.

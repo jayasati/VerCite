@@ -3,7 +3,7 @@
   "current_phase": 2,
   "phase_name": "Data loading, split and example building",
   "phase_status": "APPROVED",
-  "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI. No research-assistant integration.",
+  "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI and verify-report command for generated reports (D-017). No research-assistant integration.",
   "compute_mode": "A_laptop_only",
   "compute_gate": "Phase 3 smoke test: peak VRAM < 3.6 GB and projected <= 3 h per model; else DeBERTa-v3-small as a reported deviation",
   "python": "3.11.9 via py -3.11, venv at .venv",
@@ -15,7 +15,7 @@
     "3": "BM25, baselines, compute gate",
     "4": "rationale selector",
     "5": "label predictor + pipeline",
-    "6": "predict CLI demo",
+    "6": "demo: predict CLI + verify-report (D-017); stretch goal: verify-report --search for uncited sentences (D-018)",
     "7": "final evaluation"
   },
   "completed_phases": [
@@ -29,34 +29,12 @@
     2
   ],
   "changed_files": [
-    "vericite/__main__.py",
-    "vericite/data/__init__.py",
-    "vericite/data/download.py",
-    "vericite/data/scifact.py",
-    "vericite/data/healthver.py",
-    "vericite/data/split.py",
-    "vericite/data/examples.py",
-    "vericite/data/prepare.py",
-    "tests/test_download.py",
-    "tests/test_scifact_loader.py",
-    "tests/test_split.py",
-    "tests/test_examples.py",
-    "tests/test_healthver.py",
-    "tests/fixtures/README.md",
-    "tests/fixtures/scifact/corpus.jsonl",
-    "tests/fixtures/scifact/claims.jsonl",
-    "tests/fixtures/healthver_sample.csv",
-    "README.md",
-    "docs/DATA.md",
-    "docs/DATA_MANIFEST.md",
-    "docs/ARCHITECTURE.md",
+    "CLAUDE.md",
     "docs/DECISIONS.md",
+    "docs/PROJECT_BRIEF.md",
+    "docs/ARCHITECTURE.md",
     "docs/PROJECT_STATE.md",
-    "docs/PROJECT_STATE.json",
-    "docs/TEST_LOG.md",
-    "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_02.md",
-    "CLAUDE.md"
+    "docs/PROJECT_STATE.json"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -197,12 +175,14 @@
     "D-013",
     "D-014",
     "D-015",
-    "D-016"
+    "D-016",
+    "D-017",
+    "D-018"
   ],
   "pending_decisions": [
     "P-5 demo interface: CLI only vs minimal local API/page"
   ],
-  "git_commit_if_any": "4ef1eb8 (Phase 1); 4e18efe (Phase 0); Phase 2 committed after this update",
+  "git_commit_if_any": "b543c0b (Phase 2); 4ef1eb8 (Phase 1); 4e18efe (Phase 0)",
   "git": {
     "initialised": true,
     "branch": "main",

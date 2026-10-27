@@ -48,6 +48,21 @@ claim + abstract
 Open-retrieval setting: BM25 over the SciFact corpus picks candidate abstracts first.
 ```
 
+## Report verification (to be built in Phase 6, D-017)
+```
+report.txt + references (number -> DOI)
+  -> split report into sentences, find citation markers [n]
+  -> for each cited DOI: abstract from local cache / user file / Semantic Scholar API
+       (not found -> CITATION_NOT_FOUND; no abstract -> NO_ABSTRACT)
+  -> split abstract into sentences
+  -> pipeline above, once per (sentence, cited abstract)
+  -> table: sentence | ref | verdict | evidence | score   (printed + reports/generated/)
+```
+Only DOIs leave the laptop. No language model, no web UI.
+Uncited sentences: listed as "uncited — not checked". Stretch goal (D-018, opt-in
+`--search`): sentence text -> Semantic Scholar search -> top 3–5 abstracts -> pipeline
+-> separate "search-based" section of the output.
+
 ## Environment
 Python 3.11.9 venv at `.venv/` (D-006). Laptop-only compute with RTX 3050 4 GB (D-003).
 

@@ -15,10 +15,8 @@ import random
 import time
 from pathlib import Path
 
-import numpy as np
 import torch
 from torch.utils.data import DataLoader
-from transformers import get_linear_schedule_with_warmup
 
 from vericite.config import REPO_ROOT, Settings
 from vericite.data.prepare import write_jsonl
@@ -33,19 +31,9 @@ from vericite.models.rationale import (
     predict_probabilities,
     save_checkpoint,
 )
+from vericite.training_utils import folder_size, load_config, make_optimizer, set_seed
 
 DEFAULT_CONFIG = REPO_ROOT / "configs" / "rationale_selector.json"
-
-
-def load_config(path: Path) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def set_seed(seed: int) -> None:
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
 
 
 def positive_weight(examples: list[dict]) -> float:
@@ -78,22 +66,20 @@ def prepare_model(pretrained_dir: Path, config: dict, device):
     return model, tokenizer, info
 
 
-def make_optimizer(model, config: dict, total_steps: int):
-    trainable = [p for p in model.parameters() if p.requires_grad]
-    optimizer = torch.optim.AdamW(trainable, lr=config["learning_rate"], weight_decay=config["weight_decay"])
-    scheduler = get_linear_schedule_with_warmup(optimizer, int(config["warmup_ratio"] * total_steps), total_steps)
-    return optimizer, scheduler
+def train_steps(model, loader, loss_fn, optimizer, scheduler, config, device, max_steps=None, on_log=None,
+                logits_fn=evidence_logits) -> int:
+    """One pass over `loader` (or `max_steps` optimiser steps). Returns optimiser steps taken.
 
-
-def train_steps(model, loader, loss_fn, optimizer, scheduler, config, device, max_steps=None, on_log=None) -> int:
-    """One pass over `loader` (or `max_steps` optimiser steps). Returns optimiser steps taken."""
+    `logits_fn(model, batch)` turns a batch into the logits the loss expects; the label
+    predictor passes its own.
+    """
     model.train()
     accumulation = config["gradient_accumulation_steps"]
     steps, running_loss, started = 0, 0.0, time.perf_counter()
     optimizer.zero_grad()
     for batch_number, batch in enumerate(loader, start=1):
         labels = batch.pop("labels").to(device)
-        loss = loss_fn(evidence_logits(model, batch.to(device)), labels)
+        loss = loss_fn(logits_fn(model, batch.to(device)), labels)
         if not torch.isfinite(loss):
             raise FloatingPointError(f"non-finite loss at batch {batch_number}")
         (loss / accumulation).backward()
@@ -142,10 +128,6 @@ def selection_size_counts(rows: list[dict]) -> dict:
         for selected in row["evidence"].values():
             counts[len(selected)] = counts.get(len(selected), 0) + 1
     return dict(sorted(counts.items()))
-
-
-def folder_size(path: Path) -> int:
-    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
 def train(settings: Settings, config_path: Path = DEFAULT_CONFIG) -> dict:

@@ -8,9 +8,8 @@ from pathlib import Path
 
 import pytest
 import torch
-from tokenizers import Tokenizer, models, pre_tokenizers, processors
-from transformers import DebertaV2Config, DebertaV2ForSequenceClassification, PreTrainedTokenizerFast
 
+from conftest import build_tiny_model
 from vericite.config import load_settings
 from vericite.data.examples import rationale_examples
 from vericite.data.scifact import load_claims, load_corpus, read_jsonl
@@ -31,27 +30,12 @@ def data():
 
 
 @pytest.fixture(scope="module")
-def tokenizer(data):
-    examples, _ = data
-    whitespace = pre_tokenizers.Whitespace()
-    words = sorted({w for e in examples for text in (e["claim"], e["sentence"], "a b c d e f g h")
-                    for w, _ in whitespace.pre_tokenize_str(text)})
-    vocab = {"[PAD]": 0, "[CLS]": 1, "[SEP]": 2, "[UNK]": 3, **{w: i + 4 for i, w in enumerate(words)}}
-    backend = Tokenizer(models.WordLevel(vocab, unk_token="[UNK]"))
-    backend.pre_tokenizer = whitespace
-    backend.post_processor = processors.TemplateProcessing(
-        single="[CLS] $A [SEP]", pair="[CLS] $A [SEP] $B [SEP]", special_tokens=[("[CLS]", 1), ("[SEP]", 2)]
-    )
-    return PreTrainedTokenizerFast(tokenizer_object=backend, cls_token="[CLS]", sep_token="[SEP]",
-                                   pad_token="[PAD]", unk_token="[UNK]")
+def tokenizer(tiny_tokenizer):
+    return tiny_tokenizer
 
 
 def tiny_model(tokenizer, num_labels=1):
-    torch.manual_seed(0)
-    config = DebertaV2Config(vocab_size=len(tokenizer), hidden_size=32, num_hidden_layers=2, num_attention_heads=2,
-                             intermediate_size=64, max_position_embeddings=64, pooler_hidden_size=32,
-                             num_labels=num_labels, pad_token_id=0)
-    return DebertaV2ForSequenceClassification(config)
+    return build_tiny_model(tokenizer, num_labels)
 
 
 def test_input_puts_sentence_first_and_claim_second(tokenizer):

@@ -7,10 +7,10 @@ data/processed/
 data/interim/
 
 # ---------- Models and training outputs ----------
-checkpoints/
-models/
-runs/
-wandb/
+/checkpoints/
+/models/
+/runs/
+/wandb/
 *.safetensors
 *.bin
 *.pt

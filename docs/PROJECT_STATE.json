@@ -1,7 +1,7 @@
 {
   "last_updated": "2026-10-27",
-  "current_phase": 4,
-  "phase_name": "Compute gate and rationale selector",
+  "current_phase": 5,
+  "phase_name": "Label predictor and two-stage pipeline",
   "phase_status": "APPROVED",
   "approved_scope": "Standalone two-stage verifier: DeBERTa-v3 rationale selector (<=3 sentences, validation-tuned threshold) + DeBERTa-v3 label predictor (SUPPORTS/CONTRADICTS/NEI). SciFact train (validation carved from train), official SciFact dev as final held-out set, HealthVer cross-domain (evaluation only), BM25 open retrieval, predict CLI and verify-report command for generated reports (D-017). No research-assistant integration.",
   "compute_mode": "A_laptop_only",
@@ -23,29 +23,31 @@
     1,
     2,
     3,
-    4
+    4,
+    5
   ],
   "approved_phases": [
     0,
     1,
     2,
     3,
-    4
+    4,
+    5
   ],
   "changed_files": [
-    "vericite/models/__init__.py",
-    "vericite/models/pretrained.py",
-    "vericite/models/rationale.py",
-    "vericite/train_rationale.py",
-    "vericite/evaluation/rationale_threshold.py",
+    "vericite/models/label.py",
+    "vericite/train_label.py",
+    "vericite/label_experiment.py",
+    "vericite/training_utils.py",
+    "vericite/evaluation/label_inputs.py",
+    "vericite/labels.py",
     "vericite/__main__.py",
-    "vericite/baselines.py",
+    "vericite/train_rationale.py",
     "vericite/baseline_experiment.py",
-    "configs/rationale_selector.json",
-    "scripts/plot_threshold_sweep.py",
+    "configs/label_predictor.json",
+    "tests/test_label_model.py",
+    "tests/conftest.py",
     "tests/test_rationale_model.py",
-    "requirements.txt",
-    "requirements-dev.txt",
     "README.md",
     "CLAUDE.md",
     "docs/ARCHITECTURE.md",
@@ -54,12 +56,13 @@
     "docs/PROJECT_STATE.md",
     "docs/PROJECT_STATE.json",
     "docs/NEXT_PHASE_PROMPT.md",
-    "docs/PHASE_REPORTS/PHASE_04.md",
-    "annotation/GUIDE.md",
-    "annotation/README.md",
-    "annotation/templates/*",
-    "annotation/reports/generation_log.csv",
-    "docs/PROJECT_BRIEF.md"
+    "docs/PHASE_REPORTS/PHASE_05.md",
+    ".gitignore",
+    "tests/test_repo_hygiene.py",
+    "vericite/models/__init__.py",
+    "vericite/models/pretrained.py",
+    "vericite/models/rationale.py",
+    "vericite/models/label.py"
   ],
   "environment": {
     "os": "Windows 11 Home Single Language 10.0.26300 64-bit",
@@ -161,6 +164,42 @@
       "phase": 4,
       "command": "python -B -m pytest (CPU)",
       "result": "77 passed in 10.77s"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 5,
+      "command": "selector reload + rescore",
+      "result": "diff 0.0, F1 0.6175"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 5,
+      "command": "python -m vericite smoke-label",
+      "result": "peak 2,280 MiB on longest inputs; reload diff 0.0; canonical labels"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 5,
+      "command": "python -m vericite train-label",
+      "result": "exit 0, 4.75 min, best epoch 3, gold macro-F1 0.8662, peak 3,662 MiB"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 5,
+      "command": "python -m vericite evaluate-label",
+      "result": "exit 0; NLI-transfer weights unchanged"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 5,
+      "command": "python -B -m pytest (CPU)",
+      "result": "94 passed in 11.56s"
+    },
+    {
+      "date": "2026-10-27",
+      "phase": 5,
+      "command": "python -B -m pytest (CPU, after D-033)",
+      "result": "96 passed in 11.19s"
     }
   ],
   "actual_results": {
@@ -302,6 +341,55 @@
         "3": 40
       },
       "figure": "reports/generated/figures/threshold_sweep.png"
+    },
+    "phase5_label_predictor_validation": {
+      "note": "OUR validation split (187 claim-abstract pairs). Epoch chosen on it (optimistic). Not held-out.",
+      "checkpoint_dir": "checkpoints/finetuned/phase5_label_predictor_seed42",
+      "checkpoint_bytes": 746064610,
+      "best_epoch": 3,
+      "training_minutes": 4.75,
+      "seed": 42,
+      "gold_evidence": {
+        "majority_macro_f1": 0.198,
+        "tfidf_macro_f1": 0.504,
+        "nli_transfer_macro_f1": 0.641,
+        "fine_tuned": {
+          "accuracy": 0.872,
+          "macro_f1": 0.866,
+          "f1_SUPPORTS": 0.877,
+          "f1_CONTRADICTS": 0.835,
+          "f1_NEI": 0.886
+        }
+      },
+      "selected_evidence": {
+        "nli_transfer_macro_f1": 0.696,
+        "fine_tuned": {
+          "accuracy": 0.802,
+          "macro_f1": 0.799
+        },
+        "pairs_without_selection": 69
+      },
+      "pipeline_abstract_rationalized_f1": {
+        "tfidf_phase3": 0.314,
+        "neural_selector_nli_transfer": 0.612,
+        "neural_selector_fine_tuned": 0.732
+      },
+      "pipeline_fine_tuned_f1": {
+        "abstract_label_only": 0.804,
+        "abstract_rationalized": 0.732,
+        "sentence_selection": 0.61,
+        "sentence_label": 0.573
+      },
+      "d030_findings": {
+        "missed_selections": 12,
+        "accuracy_by_selected_length": {
+          "1": 0.73,
+          "2": 0.79,
+          "3": 0.85
+        },
+        "hard_nei_errors": "13 of 16"
+      },
+      "memory_peak_mib": 3662
     }
   },
   "blockers": [],
@@ -337,20 +425,25 @@
     "D-026",
     "D-027",
     "D-028",
-    "D-029"
+    "D-029",
+    "D-030",
+    "D-031",
+    "D-032",
+    "D-033",
+    "D-034"
   ],
   "pending_decisions": [
-    "P-5 demo web page (not blocking until Phase 6)",
-    "P-10 revisit D-015 NEI evidence length before Phase 5 training (selector returns longer evidence than gold); recommended: measure first",
-    "Optional: one more selector run (e.g. 2 epochs, schedule completed) \u2014 only by team decision"
+    "P-5 demo web page (decide before Phase 6)",
+    "P-12 hard-NEI training for the label predictor: (a) leave and report, (b) one extra run",
+    "Optional: one more selector run (2 epochs, schedule completed)"
   ],
-  "git_commit_if_any": "Phase 4 committed after this update; 1710a21 (Phase 3) and earlier",
+  "git_commit_if_any": "Phase 5 committed after this update; 0782156 (Phase 4, incomplete: lacks vericite/models, D-033) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
     "remote": null
   },
-  "next_allowed_phase": 5,
+  "next_allowed_phase": 6,
   "processed_sha256_run26": {
     "split.json": "2b7d33967ffdd902b58e748b5cc1a405a749e6cee8b8d01d3c48ddbb54f25d45",
     "train_label.jsonl": "8801ea3d13856222fd37afbd0e2f39de50d22d2d4cd945f48aceb1d804a345d8",

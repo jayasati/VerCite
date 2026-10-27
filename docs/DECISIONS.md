@@ -367,15 +367,67 @@ an entry; add a new one that supersedes it.
 
 ## D-029 — Phase 4 approved (2026-10-27, team)
 
-## Pending decisions (need team approval; not decided)
-- P-10 Revisit D-015 before training the label predictor (Phase 5). Observed: the trained
-  selector returns 1/2/3 sentences for 44/34/40 validation abstracts (63 % with 2–3),
-  while gold evidence sets are 1 sentence 93 % of the time. So at use time the label
-  predictor will see longer evidence than in its training data. Options: (a) keep the
-  training data as is and measure the effect in Phase 5 (pipeline vs gold-evidence
-  scores); (b) also train on selector-chosen evidence (would need the selector run on
-  training claims, whose scores are over-confident because it trained on them);
-  (c) train on gold evidence but evaluate both ways. Recommended: (a)/(c) — measure first.
+## D-030 — Label predictor trains on data as is; measure the evidence-length effect (2026-10-27, team; resolves P-10)
+- **Context:** The Phase 4 selector returns 1/2/3 sentences for 44/34/40 validation
+  abstracts (63 % with 2–3), while gold evidence sets are 1 sentence 93 % of the time.
+- **Chosen:** Option (a). Train the label predictor on `train_label.jsonl` unchanged
+  (gold evidence; NEI lengths per D-015). Phase 5 reports results **both** with gold
+  evidence and with selector-chosen evidence, on the same validation claims, so the size
+  of any length mismatch effect is measured before anything is changed.
+- **Consequences:** Any later change to the training data (e.g. training on
+  selector-chosen evidence) needs a new decision based on those Phase 5 numbers.
 
+## D-031 — Label predictor contract, canonical mapping and loss (2026-10-27, Phase 5)
+- **Canonical mapping** (`vericite/labels.py`, the only definition): SUPPORTS = 0,
+  NEI = 1, CONTRADICTS = 2 — identical to the pretrained head's order (entailment 0,
+  neutral 1, contradiction 2; D-021), so the kept head means the same thing. Loading any
+  checkpoint whose order differs raises an error; tests cover the mapping, a swapped
+  order, and the real downloaded config.
+- **Input:** `[CLS] evidence sentences (abstract order) [SEP] claim [SEP]`, max 256,
+  truncation cuts evidence only. Empty evidence is rejected; inference takes 1–3
+  sentences. In the pipeline, an abstract with no selected sentence is NEI without
+  calling the model.
+- **Loss:** plain cross-entropy, **no class weights**: training labels are SUPPORTS 481 /
+  CONTRADICTS 286 / NEI 282 (max ratio 1.7:1). Weights would be considered only if the
+  validation per-class F1 justifies it, by team decision after inspecting this run.
+- **Training:** same recipe as Model 1 (fp32, frozen embeddings, gradient checkpointing,
+  batch 8 × 2, lr 2e-5, warm-up 10 %), 5 epochs because the set is small (66 steps per
+  epoch), best epoch by validation macro-F1 in gold-evidence mode. Memory measured on the
+  longest label inputs: 2,280 MiB (overall 3,108 MiB with a reload copy) — within D-003.
+- **Evaluation:** two modes always reported separately — gold evidence vs Phase 4
+  selector evidence (D-030) — with the NLI-transfer baseline under the same protocol.
+
+## D-032 — Phase 5 outcome notes (2026-10-27, Phase 5)
+- Class weights were **not** added after inspection: CONTRADICTS has the highest recall
+  (0.943) and lowest precision (0.750); weighting would increase false CONTRADICTS.
+- Memory: validation peak 3,662 MiB (limit 3,686). Any future label run uses evaluation
+  batch 16. Not a gate failure.
+- D-030 answered: longer selected evidence did not hurt (accuracy 0.73 / 0.79 / 0.85 for
+  1 / 2 / 3 sentences); the measured weaknesses are missed selections (12) and "hard NEI"
+  (13 of 16). No training-data change made (see P-12).
+
+## D-033 — .gitignore hid the model code; anchored rules + regression test (2026-10-27, Phase 5)
+- **Found:** the Phase 0 `.gitignore` rule `models/` (meant for top-level weight folders)
+  is unanchored, so Git also ignored the **code** folder `vericite/models/`. The Phase 4
+  commit `0782156` therefore lacks `vericite/models/__init__.py`, `pretrained.py` and
+  `rationale.py`: a fresh clone of that commit cannot run. The files were never lost
+  (they exist in the working tree). My staging checks only looked for data/weights wrongly
+  *included*, never for code wrongly *excluded*.
+- **Fixed:** `/checkpoints/`, `/models/`, `/runs/`, `/wandb/` anchored to the repo root.
+  A sweep found no other ignored source, test, config or doc file.
+  `tests/test_repo_hygiene.py` fails if any source/test/config/doc file is ignored, and
+  checks that weights, data, reports, `.venv` and `.env` stay ignored; with the old rule
+  restored it fails and names exactly the four model files.
+- **Consequence:** history is not rewritten; the next commit adds the missing files and
+  the fix. Until then the committed repository is incomplete — commit soon.
+
+## D-034 — Phase 5 approved; commit before the P-12 run (2026-10-27, team)
+
+## Pending decisions (need team approval; not decided)
+- P-12 "Hard NEI" for the label predictor: train NEI examples on plausible-but-insufficient
+  sentences (e.g. the most claim-similar sentences of NEI abstracts, chosen by TF-IDF or BM25
+  on TRAINING claims only) instead of, or besides, random ones. Would be a new label run
+  (~5 min) evaluated on validation only. Options: (a) leave as is and report the weakness;
+  (b) one additional run with hard NEI, keep whichever validation shows better, report both.
 - P-5 Demonstration interface: the command-line tools are settled (D-017); still open
   is whether to also add a minimal local web page. Decide before Phase 6.

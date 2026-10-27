@@ -25,6 +25,7 @@ from vericite.config import REPO_ROOT, Settings
 from vericite.data.prepare import write_jsonl
 from vericite.data.scifact import load_corpus, read_jsonl
 from vericite.evaluation.classification import label_metrics
+from vericite.evaluation.label_inputs import oracle_label_inputs
 from vericite.evaluation.rationale_threshold import THRESHOLD_GRID, rationale_predictions, tune_threshold
 from vericite.evaluation.scifact_metrics import pipeline_metrics, rationale_selection_metrics, retrieval_hits
 from vericite.labels import CONTRADICTS, LABELS, NOT_ENOUGH_INFO, SUPPORTS
@@ -63,24 +64,6 @@ train). Not the held-out official dev split, which was not opened.
 Files: config.json (settings, versions, input checksums), metrics.json, and the
 predictions behind every number (*.jsonl). Regenerate: `python -m vericite baselines`.
 """
-
-
-def oracle_label_inputs(label_rows: list[dict], corpus) -> list[dict]:
-    """One input per (claim, doc): union of its gold evidence sets, or its NEI sample.
-
-    This is the unit the official label_prediction.py scores.
-    """
-    grouped = {}
-    for row in label_rows:
-        key = (row["claim_id"], row["doc_id"])
-        entry = grouped.setdefault(key, {"claim": row["claim"], "label": row["label"], "indices": set()})
-        entry["indices"].update(row["evidence_indices"])
-    inputs = []
-    for (claim_id, doc_id), entry in grouped.items():
-        sentences = corpus[doc_id].sentences
-        evidence = " ".join(sentences[i] for i in sorted(entry["indices"]))
-        inputs.append({"claim_id": claim_id, "doc_id": doc_id, "text": label_input(entry["claim"], evidence), "label": entry["label"]})
-    return inputs
 
 
 def pipeline_predictions(rationale_rows, claims_by_id, corpus, classifier) -> list[dict]:
@@ -125,7 +108,7 @@ def run_baselines(settings: Settings) -> dict:
     metrics["label_majority"] = {"predicted_label": majority, **label_metrics(true, [majority] * len(true), LABELS, NOT_ENOUGH_INFO)}
 
     classifier = TfidfLabelClassifier().fit([label_input(r["claim"], r["evidence"]) for r in train_label], [r["label"] for r in train_label])
-    label_preds = classifier.predict([x["text"] for x in val_inputs])
+    label_preds = classifier.predict([label_input(x["claim"], x["evidence"]) for x in val_inputs])
     metrics["label_tfidf_logreg"] = label_metrics(true, label_preds, LABELS, NOT_ENOUGH_INFO)
     write_jsonl(out / "label_predictions.jsonl", [
         {"claim_id": x["claim_id"], "doc_id": x["doc_id"], "true": x["label"], "majority": majority, "tfidf_logreg": p}

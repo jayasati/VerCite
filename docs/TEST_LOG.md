@@ -220,3 +220,34 @@ b7f8af004d7454e6e3bbe977d09a5225f20463c025bcf26a7ffbd89894377e9f  phase4_rationa
 aef68ad20599f2fbe828f1986e97afd7e376667f5d66332f10191d26ad6ce28a  phase4_rationale_selector_seed42/train_log.jsonl
 07d535c56c0f447c57a1206a2114a43e0dedafeb110856200ac959ec4cf6fe3c  figures/threshold_sweep.csv
 ```
+
+## 2026-10-27 — Phase 5 (label predictor)
+
+Pre-flight: Phase 4 APPROVED (D-029); D-026/D-030 recorded; processed files = run 26.
+
+| # | Command | Result |
+|---|---|---|
+| 46 | reload Phase 4 selector, rescore 1,693 validation pairs (GPU) | max abs diff vs Phase 4 scores 0.0; threshold 0.15; F1 0.6175 → loadable and reproducible |
+| 47 | refactor (shared `training_utils.py`, `evaluation/label_inputs.py`); `python -B -m vericite baselines`; `sha256sum -c` vs run 30 | 5/5 identical; 77 tests passed |
+| 48 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest tests/test_label_model.py` | 17 passed |
+| 49 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest` | 94 passed in 10.52s |
+| 50 | `python -B -m vericite smoke-label` (6 steps) | longest input 249 tokens; peak 2,280 MiB on longest inputs, 3,108 MiB overall; losses 0.630, 1.759, 0.889, 1.573, 1.098, 2.005 (finite; noisy as expected for 6 warm-up steps); probabilities sum to 1; reload diff 0.0; labels after reload {0: SUPPORTS, 1: NEI, 2: CONTRADICTS}; new parameters none; 746,064,187-byte checkpoint deleted |
+| 51 | `python -B -m vericite train-label` | started in background |
+| 52 | (run 51 finished) | exit 0; 4.75 min; 66 steps/epoch; best epoch 3: acc 0.8717, macro-F1 0.8662 (F1 S 0.877, C 0.835, N 0.886); per-epoch macro-F1 0.836 / 0.816 / 0.866 / 0.855 / 0.861; loss 1.431 → 0.001–0.04 (epoch 5); peak 3,662 MiB (validation); new parameters none; checkpoint 746,064,610 bytes |
+| 53 | `python -B -m vericite evaluate-label` | exit 0, 45 s. Gold evidence macro-F1: NLI-transfer 0.641, fine-tuned 0.866. Selected evidence: 0.696, 0.799 (69/187 pairs no selection). Pipeline abstract-rationalized F1: NLI-transfer 0.612, fine-tuned 0.732. NLI-transfer weights unchanged (fingerprint d1e8646d…) |
+| 54 | per-pair analysis of predictions.jsonl | 12 true-evidence pairs with no selection; on 118 pairs with a selection fine-tuned correct 105 (gold) → 93 (selected); accuracy by selected length 1/2/3: 32/44, 27/34, 34/40; truly-NEI pairs with a selection: 16, of which 13 predicted SUPPORTS/CONTRADICTS |
+| 55 | `LabelPredictor.load` on the real checkpoint; compare predictions | reload reproduces all 187 gold-mode predictions; id2label {0: SUPPORTS, 1: NEI, 2: CONTRADICTS}; probabilities sum 1.0; synthetic example 1.000/0.000/0.000 (over-confident) |
+| 56 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest`; `vericite info` | 94 passed in 11.56s; heavy ML modules loaded: none |
+
+Phase 5 artifact SHA-256:
+```
+f5b2ce3dc917d31332cec92ed25febe562de85b60f349b0a27be5557a5439adf  phase5_label_predictor_seed42/train_log.jsonl
+3eb32fee7e024769d3175f2f019bbfa2f31a48e604ab404bf113fab0e83d3af8  phase5_label_predictor_seed42/validation_gold_evidence_predictions.jsonl
+34002091ebf0a2d72cc010e5413f80967f7cc4316dffbf8c9483e9bfdf99020c  phase5_label_predictor_seed42/metrics.json
+fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_evaluation_seed42/predictions.jsonl
+250025775146daea8ca00b77276798d12e15d83e3281f16db77ed55b279943b5  phase5_label_evaluation_seed42/metrics.json
+```
+| 57 | `git status` after creating `vericite/models/label.py` | file not listed; `git check-ignore -v` → `.gitignore:11:models/` matches `vericite/models/*.py`; `git ls-files vericite/models` empty; Phase 4 commit 0782156 has no `vericite/models` files |
+| 58 | anchor rules to `/checkpoints/ /models/ /runs/ /wandb/`; sweep `git ls-files --others --ignored --exclude-standard` | `vericite/models/label.py` no longer ignored; `checkpoints/` still ignored; no other ignored source/test/config/doc file |
+| 59 | `pytest tests/test_repo_hygiene.py` (fixed rule) / with the old `models/` rule temporarily restored | 2 passed / 1 failed listing exactly the 4 `vericite/models` files (first version of the test fed `\n`-joined text and Windows added `\r` to each path — a false pass for filename rules; fixed with NUL-separated bytes) |
+| 60 | `CUDA_VISIBLE_DEVICES="" python -B -m pytest` | 96 passed in 11.19s |

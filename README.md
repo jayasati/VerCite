@@ -4,8 +4,8 @@ VeriCite checks whether a cited paper's **abstract** supports a claim sentence, 
 answers **SUPPORTS**, **CONTRADICTS** or **NEI** (not enough info), showing the abstract
 sentences it used as evidence.
 
-> **Status:** Phase 4 — rationale selector (first neural model). The label predictor
-> is not built yet. See `docs/PROJECT_STATE.md`.
+> **Status:** Phase 5 — both models trained (rationale selector + label predictor) and
+> evaluated on our validation split. Demo commands come in Phase 6. See `docs/PROJECT_STATE.md`.
 
 **Limitations:** it reads abstracts only (not full text, tables or figures), it will
 be trained on biomedical data, its confidence scores are not calibrated, and its
@@ -73,6 +73,14 @@ python -m vericite train-rationale   # ~15-20 min on an RTX 3050 laptop GPU
 Settings: `configs/rationale_selector.json`. The model is saved to
 `checkpoints/finetuned/phase4_rationale_selector_seed42/` (~750 MB, not in Git); logs and
 metrics to `reports/generated/experiments/phase4_rationale_selector_seed42/`.
+
+### Label predictor (Phase 5, needs an NVIDIA GPU; ~5 min)
+
+```bash
+python -m vericite smoke-label      # tiny end-to-end check, keeps no weights
+python -m vericite train-label      # saves checkpoints/finetuned/phase5_label_predictor_seed42/
+python -m vericite evaluate-label   # gold vs selected evidence, NLI-transfer vs fine-tuned, full pipeline
+```
 
 ### Baselines (validation split only, CPU, a few seconds)
 

@@ -7,6 +7,7 @@ turns the results into tables, labels and export files.
 import csv
 import io
 import json
+import urllib.parse
 from pathlib import Path
 
 from vericite.lookup.cache import PaperCache, cache_path, clear_cache
@@ -20,16 +21,82 @@ from vericite.report.schema import NEEDS_REVIEW, ReportMapping
 
 LIMITATIONS = (
     "**Limitations.** VeriCite reads only the cited paper's **abstract** — not the full text, tables or "
-    "figures. Its models were trained on **biomedical** claims and may do worse on other topics. The "
-    "scores shown are **raw model outputs, not calibrated**: they are not the chance that a claim is true. "
-    "Verdicts **can be wrong** — check the evidence yourself before relying on a result.")
+    "figures. Its models were trained on **biomedical** claims and may do worse on other topics. "
+    "**Confidence** is calibrated on SciFact validation data (temperature scaling); on other kinds of claims it "
+    "can still be too high (it was on HealthVer health claims). The **raw scores** are not calibrated. Verdicts "
+    "**can be wrong** — check the evidence yourself before relying on a result.")
+
+
+def calibration_note(calibration: dict | None) -> str:
+    """One sentence with the measured numbers, read from configs/calibration.json (never hard-coded)."""
+    if not calibration:
+        return "No calibration applied: only raw, uncalibrated scores are shown."
+    ece = calibration.get("ece", {})
+    scifact, healthver = ece.get("scifact_validation_out_of_fold", {}), ece.get("healthver_dev", {})
+    return (f"Confidence = temperature-scaled score of the verdict (T = {calibration['temperature']:.2f}, fitted on "
+            f"{calibration.get('fitted_on', 'SciFact validation')}). Expected calibration error, raw → calibrated: "
+            f"SciFact validation {scifact.get('raw', float('nan')):.3f} → {scifact.get('calibrated', float('nan')):.3f} "
+            f"(out-of-fold), HealthVer dev {healthver.get('raw', float('nan')):.3f} → "
+            f"{healthver.get('calibrated', float('nan')):.3f}. 0 would be perfect.")
+
+
+def confidence(row) -> float | None:
+    """Calibrated score of the model's own verdict (D-069), or None when there is none — also when the
+    AI judge replaced the verdict (the calibration describes VeriCite's model, not the judge)."""
+    if not row.verdict or not row.calibrated_scores or row.model_verdict:
+        return None
+    return row.calibrated_scores.get(row.verdict)
+
+
+def judge_text(row) -> str:
+    """One sentence about the AI judge's answer for this row (D-073), or ''."""
+    ai = row.ai_judgement
+    if not ai:
+        return ""
+    who = f"AI second check ({ai.get('provider')}, {ai.get('model')})"
+    if ai.get("outcome") != "answered":
+        return f"{who} could not answer ({ai.get('outcome')}); VeriCite's verdict is shown."
+    quotes = "its quotes were found in the abstract" if ai.get("quotes_found") else "its quotes were NOT found in the abstract"
+    if ai.get("used"):
+        return (f"{who} said {ai['label']} — {ai.get('reason', '')} ({quotes}). It disagreed with VeriCite's model, "
+                f"which said {row.model_verdict}, so the AI's verdict is shown.")
+    if ai.get("agrees"):
+        return f"{who} agreed: {ai['label']} — {ai.get('reason', '')}"
+    return (f"{who} said {ai['label']} — {ai.get('reason', '')}, but {quotes}, so VeriCite's verdict is kept.")
+
+
+def confidence_text(row) -> str:
+    value = confidence(row)
+    return f"{value:.0%}" if value is not None else ""
+
+
+def warning_text(row) -> str:
+    """D-072 rule warning for this verdict, or ''."""
+    from vericite.consistency import WARNINGS
+    return WARNINGS.get(row.consistency_warning or "", "")
+
+
+def verdict_reliability_note(row) -> str:
+    """How often this kind of verdict was wrong on development data (D-072), or ''."""
+    from vericite.consistency import VERDICT_ERROR_RATES
+    if row.verdict not in VERDICT_ERROR_RATES:
+        return ""
+    wrong, total = VERDICT_ERROR_RATES[row.verdict]
+    return (f"In our tests on development data, {row.verdict} verdicts were wrong {wrong / total:.0%} of the time "
+            f"({wrong} of {total}) — read the evidence before relying on it.")
+
+
+def needs_attention(row) -> bool:
+    return bool(row.consistency_warning)
 
 PRIVACY = (
     "- Your report is read **in memory** for this browser session. VeriCite does not write it to disk; "
     "closing the tab or uploading another file discards it.\n"
     "- Only DOIs and, for references without a DOI, the extracted paper **title** are sent to Semantic "
     "Scholar; DOIs are also sent to PubMed (NCBI) to find abstracts Semantic Scholar lacks. Your "
-    "sentences never leave this computer.\n"
+    "sentences stay on this computer — **except** for the AI second check: when an OpenAI key is set up, each "
+    "verified sentence and its paper's abstract are sent to OpenAI (not stored there: `store: false`). "
+    "Set `VERICITE_AI_CHECK=off` in `.env` to keep everything local.\n"
     "- Paper metadata and abstracts are cached in `{cache}` (no report text). Use **Clear paper cache** "
     "to delete it.\n"
     "- Results are kept only in this session until you download them.")
@@ -87,7 +154,7 @@ def citations_table(mapping_or_check) -> list[dict]:
 
 # --- step 3: paper lookup and candidate review -------------------------------------------------
 
-def make_resolver(data_dir: Path, offline: bool, abstracts_json: bytes | None = None) -> Resolver:
+def make_resolver(data_dir: Path, offline: bool, abstracts_json: bytes | None = None, refresh: bool = False) -> Resolver:
     """Raises ValueError for an unreadable abstracts file."""
     offline_abstracts = None
     if abstracts_json:
@@ -98,8 +165,7 @@ def make_resolver(data_dir: Path, offline: bool, abstracts_json: bytes | None = 
         if not isinstance(offline_abstracts, dict):
             raise ValueError("the abstracts file must be a JSON object keyed by DOI")
     return Resolver(None if offline else default_client(), PaperCache(cache_path(data_dir)), offline_abstracts,
-                    pubmed=None if offline else PubMedClient(),
-                    offline=offline)
+                    pubmed=None if offline else PubMedClient(), offline=offline, refresh=refresh)
 
 
 def run_lookup(mapping: ReportMapping, resolver: Resolver) -> ReportMapping:
@@ -154,6 +220,31 @@ def run_verification(looked_up: ReportMapping, pipeline, models, progress=None) 
     return verify_mapping(looked_up, pipeline, models, progress)
 
 
+def make_judge():
+    """The OpenAI judge if a key is configured (D-073), else None. Tests replace this."""
+    from vericite.judge import default_judge
+    return default_judge()
+
+
+def run_ai_judge(check: ReportCheck, judge, progress=None, scope: str = "doubtful") -> ReportCheck:
+    from vericite.judge import apply_judge
+    return apply_judge(check, judge, progress, scope)
+
+
+def ai_check_scope() -> str:
+    from vericite.judge import ai_check_scope as scope
+    return scope()
+
+
+def judge_note(check: ReportCheck) -> str:
+    meta = check.ai_judge
+    if not meta:
+        return "AI second check: not used."
+    return (f"AI second check: {meta['provider']} {meta['model']} checked {meta['doubtful_rows']} pair(s) "
+            f"({meta['requests']} request(s)) and changed {meta['changed_verdicts']} verdict(s). Rule: {meta['rule']}. "
+            f"Sent: {meta['sent']}.")
+
+
 # --- step 5: results -----------------------------------------------------------------------------
 
 def summary(check: ReportCheck) -> dict:
@@ -192,6 +283,7 @@ def results_table(check: ReportCheck, results: list[str] | None = None) -> list[
     table = [{"row": r.row_id, "sentence": r.claim_sentence, "marker": r.citation_marker or "",
               "ref": r.reference_number, "paper": (r.paper or {}).get("title") or "",
               "result": result_label(r), "reason": r.review_reason or r.verdict_reason or "",
+              "confidence": confidence_text(r), "check": "⚠ likely misread" if r.consistency_warning else "",
               "paper chosen by": chosen_by(r)} for r in check.rows]
     return [t for t in table if results is None or t["result"] in results]
 
@@ -211,7 +303,9 @@ def row_details(check: ReportCheck, row_id: str) -> dict:
 CSV_COLUMNS = ("row_id", "paragraph", "sentence", "claim_sentence", "claim_text_for_model", "citation_marker",
                "reference_number", "bibliography_text", "paper_title", "paper_doi", "paper_year", "paper_url",
                "provider_paper_id", "result", "status", "verdict", "verdict_reason", "review_reason",
-               "evidence_sentence_ids", "evidence_text", "raw_score_SUPPORTS", "raw_score_NEI", "raw_score_CONTRADICTS",
+               "evidence_sentence_ids", "evidence_text", "calibrated_confidence", "calibration_temperature", "warning",
+               "model_verdict_before_ai", "ai_judge_label", "ai_judge_used", "ai_judge_note",
+               "raw_score_SUPPORTS", "raw_score_NEI", "raw_score_CONTRADICTS",
                "abstract_source", "abstract_provider", "retrieved_at", "lookup", "paper_chosen_by",
                "checked_at", "vericite_version", "git_commit", "selector_sha256", "label_sha256")
 
@@ -231,6 +325,13 @@ def csv_record(check: ReportCheck, row) -> dict:
         "evidence_text": " | ".join(e["text"] for e in row.evidence),
         "raw_score_SUPPORTS": scores.get("SUPPORTS", ""), "raw_score_NEI": scores.get("NEI", ""),
         "raw_score_CONTRADICTS": scores.get("CONTRADICTS", ""),
+        "calibrated_confidence": confidence(row) if confidence(row) is not None else "",
+        "warning": warning_text(row),
+        "model_verdict_before_ai": row.model_verdict or "",
+        "ai_judge_label": (row.ai_judgement or {}).get("label", ""),
+        "ai_judge_used": "yes" if (row.ai_judgement or {}).get("used") else ("no" if row.ai_judgement else ""),
+        "ai_judge_note": judge_text(row),
+        "calibration_temperature": check.calibration["temperature"] if check.calibration and row.calibrated_scores else "",
         "abstract_source": provenance.get("source") or "", "abstract_provider": provenance.get("provider") or "",
         "retrieved_at": provenance.get("retrieved_at") or "", "lookup": provenance.get("lookup") or "",
         "paper_chosen_by": chosen_by(row), "checked_at": check.checked_at, "vericite_version": check.vericite_version,
@@ -295,7 +396,7 @@ LOOKUP_REASON_TEXT = {
 
 def reason_text(code: str | None) -> str:
     """'unexpected_error (KeyError)' and other codes -> a sentence a reader understands."""
-    if not code or code == "evidence_selected":
+    if not code or code in ("evidence_selected", "ai_judge_override"):  # the override is explained by judge_text()
         return ""
     from vericite.report.mapping import REVIEW_TEXT
     base = code.split(" ")[0]
@@ -322,18 +423,63 @@ def source_text(row) -> str:
     return ", ".join(parts)
 
 
-def paper_links(row) -> list[str]:
-    """Links built by VeriCite from identifiers (never URLs copied from the report)."""
+def paper_link_targets(row) -> list[tuple[str, str]]:
+    """(name, URL) pairs built by VeriCite from identifiers — never URLs copied from the report.
+    Identifiers are percent-encoded, so no character of a DOI can break out of a link."""
     paper, provenance = row.paper or {}, row.abstract_provenance or {}
     links = []
     if paper.get("doi"):
-        links.append(f"[DOI](https://doi.org/{paper['doi']})")
+        links.append(("DOI", "https://doi.org/" + urllib.parse.quote(str(paper["doi"]), safe="/:;._-")))
     if provenance.get("pmid"):
-        links.append(f"[PubMed](https://pubmed.ncbi.nlm.nih.gov/{provenance['pmid']}/)")
+        links.append(("PubMed", f"https://pubmed.ncbi.nlm.nih.gov/{urllib.parse.quote(str(provenance['pmid']), safe='')}/"))
     paper_id = paper.get("provider_paper_id") or ""
     if paper.get("provider") == "semantic_scholar" and paper_id:
-        links.append(f"[Semantic Scholar](https://www.semanticscholar.org/paper/{paper_id})")
+        links.append(("Semantic Scholar", "https://www.semanticscholar.org/paper/" + urllib.parse.quote(paper_id, safe="")))
     return links
+
+
+def paper_links(row) -> list[str]:
+    return [f"[{name}]({url})" for name, url in paper_link_targets(row)]
+
+
+def report_pairs(check: ReportCheck) -> tuple[list, list, dict]:
+    """(sentence-reference rows, uncited rows, row_id -> number 1..n) — the numbering every view shares."""
+    pairs = [r for r in check.rows if r.reference_number is not None or r.status not in ("UNCITED", None)]
+    uncited = [r for r in check.rows if r.status == "UNCITED"]
+    return pairs, uncited, {row.row_id: i for i, row in enumerate(pairs, start=1)}
+
+
+SEVERITY = ("CONTRADICTS", "CITATION_NOT_FOUND", "NEEDS_REVIEW", "UNSUPPORTED_CITATION_STYLE", "VERIFICATION_ERROR",
+            "ABSTRACT_UNAVAILABLE", "NEI", "SUPPORTS", "UNCITED", "NOT_CHECKED")
+
+
+def highlighted_blocks(document, check: ReportCheck) -> list[dict]:
+    """The report as text blocks split into pieces: {"text", "result" (None = plain), "numbers"}.
+
+    Sentence positions come from the Phase 9 rows (block index + character offsets in the block's
+    normalized text). A sentence citing several papers gets the most serious of its results.
+    """
+    _, _, numbers = report_pairs(check)
+    spans: dict[tuple[int, int, int], list] = {}
+    for row in check.rows:
+        loc = row.location
+        spans.setdefault((loc.paragraph, loc.char_start, loc.char_end), []).append(row)
+    blocks = []
+    for block in document.blocks:
+        text, pieces, position = block.normalized_text, [], 0
+        for (_, start, end), rows in sorted((k, v) for k, v in spans.items() if k[0] == block.index):
+            if start < position:  # never overlap; keep the first
+                continue
+            if start > position:
+                pieces.append({"text": text[position:start], "result": None, "numbers": []})
+            result = min((result_label(r) for r in rows), key=SEVERITY.index)
+            pieces.append({"text": text[start:end], "result": result,
+                           "numbers": [numbers[r.row_id] for r in rows if r.row_id in numbers]})
+            position = end
+        if position < len(text):
+            pieces.append({"text": text[position:], "result": None, "numbers": []})
+        blocks.append({"kind": block.kind, "pieces": pieces})
+    return blocks
 
 
 ATTENTION_ORDER = ("CONTRADICTS", "CITATION_NOT_FOUND", "NEEDS_REVIEW", "UNSUPPORTED_CITATION_STYLE", "NEI",
@@ -363,7 +509,17 @@ def pair_section(number: int, row) -> list[str]:
             lines += [f"**Abstract from:** {source_text(row)}", ""]
     explanation = reason_text(row.review_reason or row.verdict_reason)
     if row.verdict:
-        lines.append(f"**Verdict: {row.verdict}**" + (f" — {explanation}" if explanation else ""))
+        shown = confidence_text(row)
+        lines.append(f"**Verdict: {row.verdict}**" + (f" · confidence {shown} (calibrated)" if shown else "")
+                     + (f" — {explanation}" if explanation else ""))
+        if warning_text(row):
+            lines += ["", f"> ⚠ **{warning_text(row)}**"]
+        if judge_text(row):
+            lines += ["", f"**{md(judge_text(row))}**"]
+            for quote in (row.ai_judgement or {}).get("quotes") or []:
+                lines += ["", f"> AI quote: {md(quote)}"]
+        if verdict_reliability_note(row):
+            lines += ["", f"*{verdict_reliability_note(row)}*"]
     elif explanation:
         lines.append(f"**Why not checked:** {explanation}")
     lines.append("")
@@ -384,9 +540,7 @@ def export_markdown(check: ReportCheck) -> str:
     """A report a person can read top to bottom: overview first, problems before agreements,
     plain-language reasons, links to check every paper, uncited sentences listed at the end."""
     counts = summary(check)
-    pairs = [r for r in check.rows if r.reference_number is not None or r.status not in ("UNCITED", None)]
-    uncited = [r for r in check.rows if r.status == "UNCITED"]
-    numbered = {row.row_id: i for i, row in enumerate(pairs, start=1)}
+    pairs, uncited, numbered = report_pairs(check)
     lines = [f"# VeriCite check of “{md(check.report_filename)}”", "",
              f"Checked {check.checked_at[:16].replace('T', ' ')} UTC · VeriCite {check.vericite_version}"
              f" · code {check.git_commit or 'unknown'}", "", LIMITATIONS, "",
@@ -399,6 +553,7 @@ def export_markdown(check: ReportCheck) -> str:
         lines.append(f"| {numbered[row.row_id]} | {md(short)} | {md(row.citation_marker or '—')} | {result_label(row)} |")
     lines.append("")
     attention = [r for label in ATTENTION_ORDER for r in pairs if result_label(r) == label]
+    attention.sort(key=lambda r: not needs_attention(r))  # likely misreads first (stable within each result)
     supported = [r for r in pairs if result_label(r) == "SUPPORTS"]
     if attention:
         lines += ["## Check these first", "",
@@ -417,6 +572,8 @@ def export_markdown(check: ReportCheck) -> str:
     detail = check.models.detail
     lines += ["## About this check", "",
               f"- Scores: {check.score_note}.",
+              f"- {calibration_note(check.calibration)}",
+              f"- {md(judge_note(check))}",
               "- Each sentence is compared only with the abstract of the paper it cites; a sentence citing two "
               "papers is checked twice, once per paper."]
     if check.models.available:

@@ -153,7 +153,7 @@ def lookup_report(path: Path, offline: bool = False, abstracts: Path | None = No
 
 
 def check_report_command(path: Path, offline: bool, abstracts: Path | None, refresh: bool,
-                         device: str, output: Path | None) -> int:
+                         device: str, output: Path | None, ai_judge: bool = False) -> int:
     """Phase 11: read, map, look up and verify a report; JSON to stdout or --output.
 
     Exit 0 = done; 2 = file could not be read; 3 = done but models not installed (no verdicts)."""
@@ -187,6 +187,7 @@ def check_report_command(path: Path, offline: bool, abstracts: Path | None, refr
         print(f"{models.detail['error']}: {models.detail['cause']}", file=sys.stderr)
     progress = lambda done, total: print(f"\rverified {done} pair(s)", end="", file=sys.stderr, flush=True)
     check = check_mapping(mapping, resolver, pipeline, models, progress=progress)
+    check = with_ai_judge(check, ai_judge and models.available and not offline)
     print(file=sys.stderr)
     text = json.dumps(check.to_dict(), indent=2, ensure_ascii=False)
     if output:
@@ -217,6 +218,68 @@ def app_command(port: int, dry_run: bool = False) -> int:
     return subprocess.call(command, cwd=REPO_ROOT)
 
 
+def judge_or_none(wanted: bool):
+    """The OpenAI judge when asked for (D-073); a clear message when no key is configured."""
+    if not wanted:
+        return None
+    from vericite.app import logic
+
+    judge = logic.make_judge()
+    if judge is None:
+        print("--ai-judge needs OPENAI_API_KEY in .env; continuing without it", file=sys.stderr)
+    return judge
+
+
+def with_ai_judge(check, wanted: bool):
+    judge = judge_or_none(wanted)
+    if judge is None:
+        return check
+    from vericite.app import logic
+
+    return logic.run_ai_judge(check, judge, lambda done, total: print(f"\rAI second check {done}/{total}", end="",
+                                                                      file=sys.stderr, flush=True),
+                              scope=cli_scope())
+
+
+def cli_scope() -> str:
+    """--ai-judge is an explicit request: the .env scope, or 'all' when .env says 'off' (D-074)."""
+    from vericite.app import logic
+
+    scope = logic.ai_check_scope()
+    return "all" if scope == "off" else scope
+
+
+def check_folder_command(folder: Path, offline: bool, abstracts: Path | None, refresh: bool,
+                         device: str | None, output_dir: Path | None, ai_judge: bool = False) -> int:
+    """D-070: every .txt/.md/.docx in a folder, one model load. Exit 0 done, 2 bad folder/abstracts
+    file or no reports, 3 done but models not installed (no verdicts)."""
+    from vericite.app import logic
+    from vericite.app.batch import check_folder, report_files
+    from vericite.report.check import default_device
+
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    if not folder.is_dir() or not report_files(folder):
+        print(f"no .txt, .md or .docx reports found in {folder}", file=sys.stderr)
+        return 2
+    settings = load_settings()
+    try:
+        resolver = logic.make_resolver(settings.data_dir, offline, abstracts.read_bytes() if abstracts else None, refresh)
+    except (OSError, ValueError) as error:
+        print(f"cannot_read: {error}", file=sys.stderr)
+        return 2
+    pipeline, models = logic.load_pipeline(settings.checkpoint_dir, device or default_device())
+    if not models.available:
+        print(f"{models.detail['error']}: {models.detail['cause']}", file=sys.stderr)
+    output_dir = output_dir or settings.reports_dir / "batch" / folder.resolve().name
+    judge = judge_or_none(ai_judge and models.available and not offline)
+    rows = check_folder(folder, output_dir, resolver, pipeline, models, progress=lambda text: print(text, file=sys.stderr),
+                        judge=judge, judge_scope=cli_scope())
+    print(f"{sum(r['status'].startswith('checked') for r in rows)} of {len(rows)} reports checked; "
+          f"results and summary.csv / summary.md in {output_dir}")
+    return 0 if models.available else 3
+
+
 def clear_paper_cache() -> int:
     from vericite.lookup.cache import cache_path, clear_cache
 
@@ -245,9 +308,20 @@ def main(argv: list[str] | None = None) -> int:
     check_parser.add_argument("--refresh", action="store_true", help="ignore cached answers and fetch again")
     check_parser.add_argument("--device", choices=("cpu", "cuda"), help="default: cuda if available, else cpu")
     check_parser.add_argument("--output", type=Path, help="write the JSON here instead of printing it")
+    check_parser.add_argument("--ai-judge", action="store_true",
+                              help="D-073: send doubtful rows (sentence + abstract) to OpenAI; it may replace the verdict")
     app_parser = commands.add_parser("app", help="start the local VeriCite app in your browser (Streamlit, localhost only)")
     app_parser.add_argument("--port", type=int, default=8501)
     app_parser.add_argument("--dry-run", action="store_true", help="print the Streamlit command instead of running it")
+    folder_parser = commands.add_parser("check-folder", help="check every .txt/.md/.docx report in a folder; HTML per report + summary table")
+    folder_parser.add_argument("folder", type=Path)
+    folder_parser.add_argument("--offline", action="store_true", help="no network: use only the cache and --abstracts")
+    folder_parser.add_argument("--abstracts", type=Path, help="JSON {doi: {title, abstract, year}} you supply")
+    folder_parser.add_argument("--refresh", action="store_true", help="ignore cached answers and fetch again")
+    folder_parser.add_argument("--device", choices=("cpu", "cuda"), help="default: cuda if available, else cpu")
+    folder_parser.add_argument("--output-dir", type=Path, help="default: reports/generated/batch/<folder name>")
+    folder_parser.add_argument("--ai-judge", action="store_true",
+                               help="D-073: send doubtful rows (sentence + abstract) to OpenAI; it may replace the verdict")
     commands.add_parser("clear-cache", help="delete the local paper cache (data/cache/papers.sqlite)")
     commands.add_parser("download", help="download SciFact and HealthVer into data/raw")
     commands.add_parser("prepare", help="validate raw data, split, build examples")
@@ -262,6 +336,10 @@ def main(argv: list[str] | None = None) -> int:
     evaluate_label.add_argument("--label-model", help="folder name under checkpoints/finetuned/")
     evaluate_label.add_argument("--name", help="output folder name under reports/generated/experiments/")
     commands.add_parser("evaluate-pipeline", help="Phase 6: two-model pipeline on validation (oracle + BM25) and HealthVer dev")
+    commands.add_parser("build-mixed-label-data", help="D-071: SciFact train + HealthVer train label examples in one file")
+    healthver_dev = commands.add_parser("evaluate-healthver-dev", help="D-071: Phase 6 HealthVer dev settings for any label model")
+    healthver_dev.add_argument("--label-model", required=True, help="folder name under checkpoints/finetuned/")
+    commands.add_parser("calibrate", help="fit temperature scaling on validation outputs of Phase 6; writes configs/calibration.json (D-069)")
     commands.add_parser("train-rationale", help="train the rationale selector (validation split only)")
 
     args = parser.parse_args(argv)
@@ -274,9 +352,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "lookup-report":
         return lookup_report(args.file, args.offline, args.abstracts, args.refresh)
     if args.command == "check-report":
-        return check_report_command(args.file, args.offline, args.abstracts, args.refresh, args.device, args.output)
+        return check_report_command(args.file, args.offline, args.abstracts, args.refresh, args.device, args.output,
+                                    args.ai_judge)
     if args.command == "app":
         return app_command(args.port, args.dry_run)
+    if args.command == "check-folder":
+        return check_folder_command(args.folder, args.offline, args.abstracts, args.refresh, args.device, args.output_dir,
+                                    args.ai_judge)
     if args.command == "clear-cache":
         return clear_paper_cache()
     if args.command == "download":
@@ -300,6 +382,12 @@ def main(argv: list[str] | None = None) -> int:
         return run_json("vericite.label_experiment", "run_label_evaluation", **{k: v for k, v in options.items() if v})
     if args.command == "evaluate-pipeline":
         return run_json("vericite.pipeline_experiment", "run_pipeline_evaluation")
+    if args.command == "build-mixed-label-data":
+        return run_json("vericite.label_retraining", "build_mixed_label_data")
+    if args.command == "evaluate-healthver-dev":
+        return run_json("vericite.label_retraining", "evaluate_healthver_dev", label_model=args.label_model)
+    if args.command == "calibrate":
+        return run_json("vericite.calibration", "run_calibration")
     if args.command == "train-rationale":
         return train_rationale()
     return 1

@@ -25,7 +25,9 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
   "not found" answer (DOI 404 or a title search with no similar paper); never after a failure (D-056).
 - Uploaded reports are never written to disk; only DOIs and, for references without a DOI, the
   reliably extracted title leave the laptop (D-054) — titles to Semantic Scholar only; DOIs also to
-  PubMed for missing abstracts (D-067). Never send report or claim text.
+  PubMed for missing abstracts (D-067). Never send report or claim text — the only exception is the
+  AI second check (D-073/D-074: with an OpenAI key in .env, each verified claim + abstract to OpenAI,
+  store=false; `VERICITE_AI_CHECK=off` keeps everything local; tests force it off).
 - Later phases call `vericite.pipeline.VeriCitePipeline` (D-046); never re-implement it.
 - Phases renumbered (D-062): 12 app, 13 final held-out evaluation, 14 release.
 - Compute mode A: laptop only (RTX 3050, 4 GB). Python 3.11 venv at `.venv/`.
@@ -76,6 +78,13 @@ uncited sentences is a stretch goal, opt-in and labelled search-based (D-018).
   status None after lookup reach the model, one abstract per call; never a substitute model (D-059).
 - App: `python -m vericite app` (Streamlit, 127.0.0.1, D-061). All behaviour in `vericite/app/logic.py`;
   `streamlit_app.py` only calls it. Tests: AppTest in `tests/test_app.py`. Never write uploads to disk.
+- Calibration (D-069): `vericite/calibration.py`, `python -m vericite calibrate`, committed `configs/calibration.json`
+  (bound to the label model's SHA-256). Fit only on development data; never refit on held-out data.
+- HTML export and folder check (D-070): `vericite/app/html_export.py` (escape everything, links only from
+  identifiers, no scripts), `python -m vericite check-folder <folder>` (`vericite/app/batch.py`).
+- Consistency warning (D-072): `vericite/consistency.py`, warning only, never changes a verdict.
+- AI second check (D-073): `vericite/judge.py`; replacement only when its quotes are found in the abstract;
+  tests use a fake transport; never print or log OPENAI_API_KEY.
 - Never write regex code through shell heredocs (escapes get mangled); use the editor tools.
 - Locked until the final phase (D-005, D-037): official SciFact dev AND HealthVer test.
 - Pretrained weights in checkpoints/pretrained/ are read-only and never overwritten (D-021).

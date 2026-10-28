@@ -14,7 +14,7 @@ if str(REPO_ROOT) not in sys.path:  # `streamlit run` puts only this file's fold
 
 import streamlit as st  # noqa: E402
 
-from vericite.app import logic  # noqa: E402
+from vericite.app import html_export, logic  # noqa: E402
 from vericite.config import load_settings  # noqa: E402
 from vericite.report.check import default_device  # noqa: E402
 
@@ -55,7 +55,8 @@ def sidebar() -> dict:
             deleted = logic.clear_paper_cache(SETTINGS.data_dir)
             st.success("Paper cache deleted." if deleted else "There was no paper cache to delete.")
     return {"offline": offline, "abstracts": abstracts.getvalue() if abstracts else None,
-            "device": default_device() if device == "auto" else device}
+            "device": default_device() if device == "auto" else device,
+            "ai_scope": logic.ai_check_scope()}  # D-074: from .env only; the key is never asked for or shown here
 
 
 def step_upload() -> None:
@@ -153,22 +154,48 @@ def step_verify(looked_up, settings: dict) -> None:
         st.session_state.check = logic.run_verification(chosen, pipeline, models, progress)
         status.update(label="Verification finished" if models.available else "Finished without models",
                       state="complete" if models.available else "error")
+    # D-074: after the model, the AI second check runs automatically (key and setting from .env only);
+    # the results below are shown once both steps are finished.
+    if settings["ai_scope"] != "off" and models.available and not settings["offline"]:
+        judge = logic.make_judge()
+        if judge is not None:
+            with st.status("Second check of the verdicts…") as status:
+                bar = st.progress(0.0, text="Checking…")
+                st.session_state.check = logic.run_ai_judge(
+                    st.session_state.check, judge,
+                    lambda done, total: bar.progress(min(done / max(total, 1), 1.0), text=f"Checked {done} of {total}"),
+                    scope=settings["ai_scope"])
+                status.update(label="Verification finished", state="complete")
 
 
 def step_results(check) -> None:
     st.subheader("5 · Results")
     counts = logic.summary(check)
     st.write(logic.summary_line(counts) + ". Counts are not an accuracy score for the report.")
+    st.caption(logic.calibration_note(check.calibration))
+    if check.ai_judge:
+        st.caption(logic.judge_note(check))
     columns = st.columns(max(len(counts["by_result"]), 1))
     for column, (label, number) in zip(columns, counts["by_result"].items()):
         column.metric(label, number, help=logic.RESULTS[label])
+    document = st.session_state.get("document")
+    if document is not None:
+        with st.expander("The report, with results highlighted", expanded=True):
+            # escaped by html_export, then sanitised again by st.html (DOMPurify, no JavaScript)
+            st.html(f"<style>{html_export.CSS}</style>" + html_export.report_view(document, check))
     present = list(counts["by_result"])
     shown = st.multiselect("Show results", present, default=present, key="filter")
     table = logic.results_table(check, shown)
     st.dataframe(table, hide_index=True, width="stretch")
-    st.caption("Open a row below to see the cited paper, the abstract's source, the evidence and the raw scores.")
+    st.caption("Open a row below to see the cited paper, the abstract's source, the evidence and the raw scores. "
+               "The number before each row matches the small number in the highlighted report.")
+    _, _, numbers = logic.report_pairs(check)
     for item in table:
-        with st.expander(f"{item['row']} · {item['result']} · {logic.md(item['sentence'][:90])}"):
+        number = numbers.get(item["row"])
+        if number:
+            st.html(f'<span id="pair-{number}"></span>')  # target of the highlighted sentence's link
+        prefix = f"{number} · " if number else ""
+        with st.expander(f"{prefix}{item['result']} · {logic.md(item['sentence'][:90])}"):
             show_details(logic.row_details(check, item["row"]))
 
 
@@ -177,7 +204,9 @@ def show_details(details: dict) -> None:
     Markdown a report could abuse (links, remote images, math; review R4)."""
     md = logic.md
     row = details["row"]
-    st.markdown(f"**{details['result']}** — {details['meaning']}")
+    shown = logic.confidence_text(row)
+    st.markdown(f"**{details['result']}**" + (f" · confidence **{shown}** (calibrated)" if shown else "")
+                + f" — {details['meaning']}")
     st.markdown(f"**Sentence:** {md(row.claim_sentence)}")
     if row.reference_number is not None:
         st.markdown(f"**Citation** {md(row.citation_marker)} → reference {row.reference_number}: "
@@ -192,6 +221,14 @@ def show_details(details: dict) -> None:
     explanation = logic.reason_text(row.review_reason or row.verdict_reason)
     if explanation:
         st.markdown(f"**{'Note' if row.verdict else 'Why not checked'}:** {md(explanation)}")
+    if logic.warning_text(row):
+        st.warning(logic.warning_text(row), icon="⚠️")
+    if logic.verdict_reliability_note(row):
+        st.caption(logic.verdict_reliability_note(row))
+    if logic.judge_text(row):
+        st.info(logic.judge_text(row))
+        for quote in (row.ai_judgement or {}).get("quotes") or []:
+            st.markdown(f"> AI quote: {md(quote)}")
     if details["candidates"]:
         st.markdown("**Candidates found:**\n" + "\n".join(f"- {md(logic.candidate_label(c))}" for c in details["candidates"]))
     if row.verdict:
@@ -200,7 +237,7 @@ def show_details(details: dict) -> None:
             for item in row.evidence:
                 st.markdown(f"> ({item['sentence_id']}) {md(item['text'])}")
         if row.scores:
-            st.markdown("**Raw model scores — uncalibrated, not the chance that the sentence is true:**")
+            st.markdown("**Raw model scores — not calibrated** (the confidence above is the calibrated one):")
             st.dataframe([{k: round(v, 4) for k, v in row.scores.items()}], hide_index=True)
     if details["abstract_sentences"] and row.paper:
         evidence_ids = {item["sentence_id"] for item in row.evidence}
@@ -211,7 +248,9 @@ def show_details(details: dict) -> None:
 def step_download(check) -> None:
     st.subheader("6 · Download")
     stem = Path(check.report_filename).stem
-    left, middle, right = st.columns(3)
+    first, left, middle, right = st.columns(4)
+    first.download_button("Report (HTML, one file)", html_export.export_html(check, st.session_state.get("document")).encode("utf-8"),
+                          f"{stem}_vericite.html", "text/html", key="dl_html")
     left.download_button("CSV (one row per pair)", logic.export_csv(check), f"{stem}_vericite.csv", "text/csv", key="dl_csv")
     middle.download_button("Readable summary (Markdown)", logic.export_markdown(check).encode("utf-8"),
                            f"{stem}_vericite.md", "text/markdown", key="dl_md")

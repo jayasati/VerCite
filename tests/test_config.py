@@ -51,6 +51,8 @@ def test_example_env_file_is_valid_and_has_no_secrets():
         "VERICITE_REPORTS_DIR",
         "VERICITE_SEED",
         "SEMANTIC_SCHOLAR_API_KEY",  # Phase 10: listed so users know the name; value must stay empty
+        "OPENAI_API_KEY",  # D-074: same rule
+        "VERICITE_AI_CHECK",
     }
     assert values["SEMANTIC_SCHOLAR_API_KEY"] == ""
     secret_like = [k for k in values if any(word in k for word in ("KEY", "TOKEN", "SECRET", "PASSWORD"))]

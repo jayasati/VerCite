@@ -53,3 +53,13 @@ product shows the evidence sentences to the user, so the evidence must be right.
   Python 3.11 build exists). Our label metrics do not use scikit-learn at all.
 - Equivalence is shown on toy cases only. The evaluator's own test fixture is the
   first 10 claims of the official dev split (our held-out set), so it was not used.
+
+## Calibration of the label predictor (D-069; development data only)
+A model is *calibrated* when, among predictions made with 80 % confidence, about 80 % are right. We measure
+this with the **expected calibration error (ECE)**: put predictions into 10 bins by their top score; ECE is the
+weighted average gap between accuracy and mean confidence in each bin (0 = perfect). The raw label predictor is
+badly overconfident (mean top score about 95 %). One temperature T = 2.63, fitted on SciFact validation pairs of a
+claim and its cited paper, reduces ECE from 0.177 to 0.082 out-of-fold and from 0.303 to 0.165 on HealthVer dev
+(never used for fitting). Verdicts do not change. On HealthVer the model remains overconfident after scaling
+(82 % mean confidence vs 66 % accuracy). The pool was chosen after a first, pre-registered pool gave T = 10.6 —
+see D-069; the final held-out evaluation (Phase 13) reports ECE with the frozen T.

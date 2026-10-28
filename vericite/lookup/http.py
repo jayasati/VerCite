@@ -34,9 +34,9 @@ class HttpResult:
     body: bytes
 
 
-def urllib_transport(url: str, headers: dict, timeout: float) -> HttpResult:
-    """The only function that touches the network. Tests replace it."""
-    request = urllib.request.Request(url, headers=headers)
+def urllib_transport(url: str, headers: dict, timeout: float, data: bytes | None = None) -> HttpResult:
+    """The only function that touches the network. Tests replace it. With `data` it is a POST."""
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return HttpResult(response.status, dict(response.headers), response.read())
@@ -76,12 +76,20 @@ class ThrottledClient:
 
     def _get(self, path: str, params: dict, parse=json_body) -> ProviderResponse:
         """GET with retries; HTTP 200 -> FOUND with `parse(body)`, 404 -> NOT_FOUND, else FAILED."""
-        url = f"{self.base_url}{path}?{urllib.parse.urlencode(params)}"
+        return self._send(f"{self.base_url}{path}?{urllib.parse.urlencode(params)}", None, parse)
+
+    def _post(self, path: str, payload: dict, parse=json_body, timeout: float = TIMEOUT_SECONDS) -> ProviderResponse:
+        """POST a JSON body, same retries and outcomes as `_get`."""
+        return self._send(f"{self.base_url}{path}", json.dumps(payload).encode("utf-8"), parse, timeout)
+
+    def _send(self, url: str, data: bytes | None, parse, timeout: float = TIMEOUT_SECONDS) -> ProviderResponse:
+        headers = {**self._headers(), **({"Content-Type": "application/json"} if data is not None else {})}
         for attempt in range(1, MAX_ATTEMPTS + 1):
             self._throttle()
             self.requested_urls.append(url)
             try:
-                result = self.transport(url, self._headers(), TIMEOUT_SECONDS)
+                result = (self.transport(url, headers, timeout) if data is None
+                          else self.transport(url, headers, timeout, data))
             except (urllib.error.URLError, TimeoutError, OSError) as error:
                 failure = ProviderResponse(FAILED, reason="network_unavailable", detail=type(error).__name__, attempts=attempt)
                 retry_after = None

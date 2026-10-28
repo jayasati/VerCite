@@ -8,6 +8,14 @@ from pathlib import Path
 import pytest
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "scifact"
+
+
+@pytest.fixture(autouse=True)
+def no_real_openai_calls(monkeypatch):
+    """No test may reach OpenAI with the real key from .env (D-074): the second check is off and the key
+    is blank unless a test installs its own fake judge."""
+    monkeypatch.setenv("VERICITE_AI_CHECK", "off")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
 EXTRA_WORDS = "a b c d e f g h"
 
 

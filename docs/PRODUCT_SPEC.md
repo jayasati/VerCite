@@ -174,7 +174,8 @@ Scholar has no abstract, does not know the DOI, or fails; `CITATION_NOT_FOUND` n
 - **What leaves the laptop:** only DOIs, and — for references without a DOI — the reliably
   extracted paper **title** (D-054; public bibliographic information, not report text) to
   Semantic Scholar; DOIs (and the PMID PubMed returns) also to **PubMed/NCBI** for abstracts (D-067;
-  no e-mail address sent). **Report sentences never leave
+  no e-mail address sent). **Exception (D-073, D-074):** when an OpenAI key is in `.env`, each verified
+  sentence and its paper's abstract go to OpenAI (`store: false`); `VERICITE_AI_CHECK=off` disables it. Otherwise **report sentences never leave
   the laptop** (the D-018 `--search` stretch, which would send them, stays out of the MVP).
 - **Cache:** one SQLite file `<data_dir>/cache/papers.sqlite` (`VERICITE_DATA_DIR`,
   default `data/`), git-ignored, holding only paper metadata and abstracts keyed by DOI or

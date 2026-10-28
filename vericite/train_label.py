@@ -44,11 +44,18 @@ def label_logits(model, batch) -> torch.Tensor:
 
 
 def check_training_examples(examples: list[dict]) -> None:
-    """Phase 2 rules: known labels, never empty evidence, NEI = 1-3 sampled sentences."""
+    """Phase 2 rules: known labels, never empty evidence, NEI = 1-3 sampled sentences.
+
+    HealthVer examples (source "healthver", D-071) are annotated snippets, NEI included: the
+    sampled-sentence rule (D-015) is about SciFact, where NEI evidence had to be constructed."""
     for example in examples:
         if example["label"] not in LABEL_TO_ID:
             raise ValueError(f"unknown label {example['label']!r}")
-        if not example["evidence_indices"] or not example["evidence"].strip():
+        if not example["evidence"].strip():
+            raise ValueError(f"empty evidence for claim {example['claim_id']}, doc {example['doc_id']}")
+        if example.get("source") == "healthver":
+            continue
+        if not example["evidence_indices"]:
             raise ValueError(f"empty evidence for claim {example['claim_id']}, doc {example['doc_id']}")
         if example["label"] == NOT_ENOUGH_INFO and not (1 <= len(example["evidence_indices"]) <= 3 and example["evidence_is_sampled"]):
             raise ValueError(f"NEI example without 1-3 sampled sentences: claim {example['claim_id']}")

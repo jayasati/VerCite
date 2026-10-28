@@ -39,6 +39,9 @@ D. One command, e.g. `python -m vericite evaluate-final`, writing to
    `reports/generated/experiments/phase13_final_evaluation/` (metrics.json, predictions.jsonl, config with
    fingerprints, data hashes and git commit). Run it **once**. If it crashes before writing metrics,
    fix only the crash (not settings), document it, and rerun; if any metric was seen, record that.
+E0. Calibration (D-069): with the frozen `configs/calibration.json` (T = 2.63) report ECE, NLL and Brier, raw
+   vs calibrated, on SciFact dev (oracle, pairs with selected evidence) and HealthVer test; do not refit T.
+   This is the unbiased test of a pool chosen after seeing development results — report it whatever it shows.
 E. Bootstrap 95 % confidence intervals (claim-level resampling, fixed seed, 1000 resamples) for the main
    SciFact and HealthVer metrics; state that intervals on the small real-report set are wide.
 F. Tests: the final command on tiny synthetic fixtures (no held-out data in tests); a test that the

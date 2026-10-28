@@ -671,10 +671,16 @@
     "D-065",
     "D-066",
     "D-067",
-    "D-068"
+    "D-068",
+    "D-069",
+    "D-070",
+    "D-071",
+    "D-072",
+    "D-073",
+    "D-074"
   ],
   "pending_decisions": [],
-  "git_commit_if_any": "67fda9b (Phase 12 + review fixes + approval); 38e97b5 (Phase 11 + approval); 01e37a3 (Phase 10); 0436100 (Phases 8-9); a2ff038 (Phase 7) and earlier",
+  "git_commit_if_any": "1aea202 (D-066..D-068 fixes); 67fda9b (Phase 12 + review fixes + approval); 38e97b5 (Phase 11 + approval); 01e37a3 (Phase 10); 0436100 (Phases 8-9); a2ff038 (Phase 7) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
@@ -723,7 +729,7 @@
     "Run README setup in PowerShell",
     "Set up a private Git remote / back up checkpoints"
   ],
-  "label_predictor_in_use": "checkpoints/finetuned/phase5_label_predictor_seed42",
+  "label_predictor_in_use": "checkpoints/finetuned/phase5_label_predictor_seed42 (D-071: retrained SciFact+HealthVer model not adopted)",
   "open_items_from_phase6_review": [
     "D1: FIXED in Phase 8",
     "R1: back up the two checkpoint folders"
@@ -761,10 +767,12 @@
     "bind": "127.0.0.1",
     "uploads": "in memory only (Streamlit MemoryUploadedFileManager)",
     "exports": [
+      "HTML (one file)",
       "CSV",
       "Markdown",
       "JSON"
-    ]
+    ],
+    "folder_check": "python -m vericite check-folder <folder>"
   },
   "phase12_review": {
     "document": "docs/PHASE_12_APPROVAL_REVIEW.md",
@@ -779,5 +787,42 @@
       "R6"
     ],
     "outstanding": "manual real-browser run by a teammate (not done before approval; team approved without it, D-065)"
+  },
+  "calibration": {
+    "method": "temperature scaling",
+    "temperature": 2.627,
+    "config": "configs/calibration.json",
+    "ece_scifact_validation_oof": [
+      0.177,
+      0.082
+    ],
+    "ece_healthver_dev": [
+      0.303,
+      0.165
+    ],
+    "note": "pool chosen after seeing results (D-069); Phase 13 tests the frozen T"
+  },
+  "retraining_d071": {
+    "checkpoint": "label_predictor_scifact_healthver_seed42",
+    "adopted": false,
+    "scifact_val_pipeline_f1": [
+      0.732,
+      0.703
+    ],
+    "healthver_dev_pipeline_macro_f1": [
+      0.456,
+      0.497
+    ],
+    "healthver_dev_given_evidence_macro_f1": [
+      0.574,
+      0.831
+    ]
+  },
+  "ai_second_check": {
+    "provider": "openai",
+    "model_from": "OPENAI_MODEL / VERICITE_JUDGE_MODEL",
+    "default": "on in the app when OPENAI_API_KEY is in .env (VERICITE_AI_CHECK=all)",
+    "store": false,
+    "decision": "D-073, D-074"
   }
 }

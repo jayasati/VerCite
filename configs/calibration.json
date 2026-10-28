@@ -1,0 +1,23 @@
+{
+  "method": "temperature scaling of the label predictor (one T for all labels)",
+  "temperature": 2.6269250298729077,
+  "use_in_app": true,
+  "label_sha256": "174a806c51ef5dc907744ebf84e845fa04ace6e2a53f766bae243b051f7c176f",
+  "fitted_on": "SciFact validation, claim vs its cited paper, pairs with selected evidence (Phase 6 setting A), n=118",
+  "disclosure": "The A+B pool was fixed in advance; it passed the rule but gave T~10.6 (all confidences ~33-60%). The team chose pool A after seeing this (D-069); Phase 13 tests it on held-out data.",
+  "created_at": "2026-10-27T17:31:11+00:00",
+  "ece": {
+    "scifact_validation_out_of_fold": {
+      "raw": 0.17741228072325563,
+      "calibrated": 0.08193183667953537
+    },
+    "healthver_dev": {
+      "raw": 0.30296624030892383,
+      "calibrated": 0.16478617444932736
+    }
+  },
+  "accuracy": {
+    "scifact_validation_cited": 0.788135593220339,
+    "healthver_dev": 0.6565349544072948
+  }
+}

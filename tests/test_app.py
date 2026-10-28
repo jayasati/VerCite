@@ -306,6 +306,13 @@ def app(monkeypatch, tmp_path):
     st.cache_resource.clear()
 
 
+REPORT_VIEW = "The report, with results highlighted"
+
+
+def row_expanders(at):
+    return [e for e in at.expander if e.label != REPORT_VIEW]
+
+
 def upload(at, name, data):
     next(u for u in at.file_uploader if u.key == "report").set_value((name, data, "application/octet-stream"))
     return at.run()
@@ -334,8 +341,11 @@ def test_page_full_workflow(app):
     metrics = {m.label: m.value for m in app.metric}
     assert metrics == {"SUPPORTS": "2", "CONTRADICTS": "1", "NEI": "3", "ABSTRACT_UNAVAILABLE": "1",
                        "NEEDS_REVIEW": "1", "UNCITED": "1"}
-    assert len(app.expander) == 9
-    assert len(app.download_button) == 3
+    assert len(row_expanders(app)) == 9 and app.expander[0].label == REPORT_VIEW
+    shown = app.html[0].value
+    assert 'class="hl r-bad" href="#pair-2"' in shown and 'class="hl r-ok" href="#pair-1"' in shown
+    assert any(h.value == '<span id="pair-2"></span>' for h in app.html)  # jump target before row 2
+    assert [b.key for b in app.download_button] == ["dl_html", "dl_csv", "dl_md", "dl_json"]
 
 
 def test_page_filter_reduces_rows(app):
@@ -345,7 +355,8 @@ def test_page_filter_reduces_rows(app):
     button(app, "verify").click()
     app.run()
     app.multiselect(key="filter").set_value(["CONTRADICTS"]).run()
-    assert len(app.expander) == 1 and "CONTRADICTS" in app.expander[0].label
+    rows = row_expanders(app)
+    assert len(rows) == 1 and rows[0].label.startswith("2 · CONTRADICTS · ")
 
 
 def test_page_look_up_again_clears_old_results(app):
@@ -424,9 +435,10 @@ def test_page_candidate_choice(app, monkeypatch):
     choice.set_value(0).run()
     button(app, "verify").click()
     app.run()
-    rows = {e.label.split(" · ")[0]: e.label for e in app.expander}
+    rows = {e.label.split(" · ")[0]: e.label for e in row_expanders(app)}
     # the chosen paper was verified (the fake pipeline answers NEI for claims it does not know)
-    assert " · NEI · " in rows["b1-s0-r1"] and " · NEEDS_REVIEW · " in rows["b1-s2-r2"]
+    assert rows["1"].startswith("1 · NEI · Aerobic exercise improves memory")
+    assert rows["3"].startswith("3 · NEEDS_REVIEW · Coffee is fine")
     assert any(t["paper chosen by"] == "you (candidate choice)" for t in app.dataframe[-1].value.to_dict("records"))
 
 
@@ -448,9 +460,20 @@ def test_app_command_is_local_only():
 
 
 def test_no_connection_to_other_projects():
-    sources = "\n".join(p.read_text(encoding="utf-8") for p in (REPO_ROOT / "vericite").rglob("*.py"))
-    for other in ("autoresearch", "CiteTrace", "openai", "chatgpt", "tavily"):
+    files = {p: p.read_text(encoding="utf-8") for p in (REPO_ROOT / "vericite").rglob("*.py")}
+    sources = "\n".join(files.values())
+    for other in ("autoresearch", "CiteTrace", "chatgpt", "tavily"):
         assert other.lower() not in sources.lower()
+    # D-073: the only external AI is the optional OpenAI second check, and only judge.py talks to it
+    talking = sorted(p.name for p, text in files.items() if "api.openai.com" in text)
+    assert talking == ["judge.py"]
+
+
+def test_page_never_asks_for_or_shows_an_api_key(app):
+    # D-074: the key comes only from .env; there is no switch, no key field and no key in the page
+    assert not [c for c in app.checkbox if c.key == "ai_judge"] and not app.text_input
+    shown = " ".join(m.value for m in app.markdown) + " ".join(c.value for c in app.caption)
+    assert "sk-" not in shown
 
 
 # --- integration: the real page with the real Phase 6 checkpoints (not a benchmark) ------------------
@@ -478,5 +501,56 @@ def test_integration_page_with_real_models(monkeypatch, tmp_path):
     metrics = {m.label: int(m.value) for m in at.metric}
     assert sum(metrics.get(v, 0) for v in ("SUPPORTS", "CONTRADICTS", "NEI")) == 6
     assert metrics["ABSTRACT_UNAVAILABLE"] == 1 and metrics["NEEDS_REVIEW"] == 1 and metrics["UNCITED"] == 1
-    assert len(at.download_button) == 3
+    assert len(at.download_button) == 4
     st.cache_resource.clear()
+
+
+# --- calibrated confidence in the app and exports (D-069) ------------------------------------
+
+def calibrated_check(monkeypatch):
+    from vericite.report import check as check_module
+    from tests.test_check_report import CALIBRATION
+    monkeypatch.setattr(check_module, "load_calibration", lambda sha: CALIBRATION if sha else None)
+    return fixture_check(models=ModelStatus(True, {"label_sha256": "sha-of-the-label-model"}))
+
+
+def test_confidence_is_the_calibrated_score_of_the_verdict(monkeypatch):
+    check = calibrated_check(monkeypatch)
+    row = check.rows[0]
+    assert logic.confidence(row) == row.calibrated_scores["SUPPORTS"] and logic.confidence_text(row).endswith("%")
+    no_evidence = next(r for r in check.rows if r.row_id == "b1-s3-r3")
+    assert logic.confidence(no_evidence) is None and logic.confidence_text(no_evidence) == ""
+    assert logic.results_table(check)[0]["confidence"] == logic.confidence_text(row)
+
+
+def test_exports_show_calibrated_confidence_and_keep_raw_scores(monkeypatch):
+    check = calibrated_check(monkeypatch)
+    rows = list(csv.DictReader(io.StringIO(logic.export_csv(check).decode("utf-8-sig"))))
+    assert float(rows[0]["calibrated_confidence"]) < float(rows[0]["raw_score_SUPPORTS"]) == 0.8
+    assert rows[0]["calibration_temperature"] == "2.5" and rows[4]["calibrated_confidence"] == ""
+    text = logic.export_markdown(check)
+    assert f"**Verdict: SUPPORTS** · confidence {logic.confidence_text(check.rows[0])} (calibrated)" in text
+    assert "T = 2.50" in text and "SciFact validation 0.200 → 0.100" in text
+    assert "Model scores (raw, **not calibrated**" in text
+
+
+def test_without_calibration_nothing_claims_to_be_calibrated():
+    check = fixture_check()
+    assert all(logic.confidence_text(r) == "" for r in check.rows)
+    text = logic.export_markdown(check)
+    assert "(calibrated)" not in text and "No calibration applied" in text
+
+
+def test_page_shows_confidence(app, monkeypatch):
+    from vericite.report import check as check_module
+    from tests.test_check_report import CALIBRATION
+    monkeypatch.setattr(check_module, "load_calibration", lambda sha: CALIBRATION if sha else None)
+    monkeypatch.setattr(logic, "load_pipeline",
+                        lambda *_: (FakePipeline(), ModelStatus(True, {"label_sha256": "sha-of-the-label-model"})))
+    upload(app, REPORT.name, REPORT.read_bytes())
+    button(app, "lookup").click()
+    app.run()
+    button(app, "verify").click()
+    app.run()
+    shown = " ".join(m.value for m in app.markdown) + " ".join(c.value for c in app.caption)
+    assert "(calibrated)" in shown and "T = 2.50" in shown

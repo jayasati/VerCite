@@ -63,7 +63,11 @@ class ClaimCitationResult:
     verdict: str | None = None  # Phase 11
     verdict_reason: str | None = None
     evidence: tuple = ()
-    scores: dict | None = None
+    scores: dict | None = None  # raw label-model softmax, unchanged (D-046)
+    calibrated_scores: dict | None = None  # temperature-scaled scores (D-069), only with an approved calibration
+    consistency_warning: str | None = None  # D-072 rule code when the wording suggests the verdict was misread
+    model_verdict: str | None = None  # D-073: the model's verdict when the AI judge replaced it
+    ai_judgement: dict | None = None  # D-073: the AI judge's answer for a doubtful row (used or not)
 
 
 @dataclass(frozen=True)

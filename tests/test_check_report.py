@@ -288,3 +288,29 @@ def test_git_commit_marks_uncommitted_changes(monkeypatch):
     assert check.git_commit() == "abc1234-dirty"
     monkeypatch.setattr(check, "run_git", lambda *args: None)
     assert check.git_commit() is None
+
+
+# --- calibration (D-069) -------------------------------------------------------------------
+
+CALIBRATION = {"temperature": 2.5, "label_sha256": "sha-of-the-label-model", "use_in_app": True,
+               "fitted_on": "synthetic", "ece": {"scifact_validation_out_of_fold": {"raw": 0.2, "calibrated": 0.1},
+                                                  "healthver_dev": {"raw": 0.3, "calibrated": 0.2}}}
+
+
+def test_calibration_adds_scores_without_changing_verdicts(monkeypatch):
+    from vericite.report import check as check_module
+    monkeypatch.setattr(check_module, "load_calibration",
+                        lambda sha: CALIBRATION if sha == CALIBRATION["label_sha256"] else None)
+    models = ModelStatus(True, {"label_sha256": "sha-of-the-label-model"})
+    calibrated, _ = run_fixture(models=models)
+    plain, _ = run_fixture()
+    assert calibrated.calibration == CALIBRATION and plain.calibration is None
+    for with_cal, without in zip(calibrated.rows, plain.rows):
+        assert (with_cal.verdict, with_cal.scores, with_cal.evidence) == (without.verdict, without.scores, without.evidence)
+        if with_cal.scores:
+            assert max(with_cal.calibrated_scores, key=with_cal.calibrated_scores.get) == with_cal.verdict
+            assert with_cal.calibrated_scores[with_cal.verdict] < with_cal.scores[with_cal.verdict]  # T > 1 softens
+        else:
+            assert with_cal.calibrated_scores is None
+    other_model, _ = run_fixture(models=ModelStatus(True, {"label_sha256": "another model"}))
+    assert other_model.calibration is None and all(r.calibrated_scores is None for r in other_model.rows)

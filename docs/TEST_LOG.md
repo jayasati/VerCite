@@ -396,3 +396,49 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 148 | `pytest tests/test_app.py tests/test_pubmed.py` | 64 + 27 passed (new tests: layout order, links, plain reasons, no escape noise; glued-sentence fix incl. an older cached copy) |
 | 149 | real export of the vitamin D report (live lookups from cache, real models, cuda) | overview table; CONTRADICTS (ref 3) first, NEI next, SUPPORTS after; DOI / PubMed / Semantic Scholar links; "Abstract from: PubMed, PMID 37654099, …"; ref 5 evidence now sentences 16, 18, 21 (was one glued sentence 12); verdicts unchanged |
 | 150 | `python -B -m pytest` | **341 passed, 1 skipped** |
+
+## 2026-10-27 — Calibration (D-069)
+
+| # | Command | Result |
+|---|---|---|
+| 151 | inspect `phase6_pipeline_evaluation/predictions.jsonl` | A (validation, cited) 118 rows with probabilities, B (BM25 top-3) 187, HealthVer dev 329 (nested under `pipeline`); file hash `90d580c5…` unchanged |
+| 152 | `pytest tests/test_calibration.py` (first run) | 2 failed: fit returned T = 0.05 — NLL clamped the *output* probability at 1e-12, so the loss was flat for large 1/T and the golden-section search drifted to the edge. Fixed with log-sum-exp; 8 passed |
+| 153 | `python -m vericite calibrate` (pre-registered pool A+B, n=215) | T = 10.65; out-of-fold ECE 0.485 → 0.042; HealthVer dev 0.303 → 0.188 (mean confidence 0.482 vs accuracy 0.657); rule passed |
+| 154 | sensitivity: pools A and B separately; HealthVer dev at T = 1, 2.63, 10.65 | A: n=118, acc 0.788, T 2.63, OOF ECE 0.177 → 0.082; B: n=187, acc 0.439, T 13.50; HealthVer ECE 0.303 / 0.164 / 0.188 |
+| 155 | team decision (asked): use pool A, disclose | `python -m vericite calibrate` → T = 2.627, `configs/calibration.json`, both studies in metrics.json |
+| 156 | `python scripts/plot_reliability.py` | reliability_label_predictor.png/.svg/.csv; HealthVer stays below the diagonal (still overconfident) |
+| 157 | real vitamin D report, real models + calibration | confidences: SUPPORTS 93 %, 92 %, 78 %, 67 %; CONTRADICTS (the model error) 71 %; NEI 63 %; one NEI without evidence has none. Raw scores were 0.90–1.00 for all |
+| 158 | `python -B -m pytest` | **354 passed, 1 skipped** |
+
+## 2026-10-27 — Demo features (D-070)
+
+| # | Command | Result |
+|---|---|---|
+| 159 | HTML export of the vitamin D report (real models, calibration) + `html.parser` check | 28,979 bytes; all tags closed; 14 internal links, 0 broken; external links only doi.org, pubmed.ncbi.nlm.nih.gov, www.semanticscholar.org; no `<script>`, `src=` or `<link>` |
+| 160 | app: highlighted view + HTML download; `pytest tests/test_app.py` | 3 expected failures (extra expander, new labels, 4th download button) → tests updated; 43 passed |
+| 161 | `pytest tests/test_html_export.py` + 3 mutations (no escaping in the report view; first result instead of most serious; `esc` off) | 7 passed; all 3 mutations caught |
+| 162 | `pytest tests/test_batch.py` (first run) | 2 test bugs: reference 5 (no identifier) is cited too (5 not 4; column renamed `refs_looked_up` → `refs_cited`); unrouted title search after a DOI 404 → 7 passed |
+| 163 | `python -m vericite check-folder <scratch>/folder_demo` (sample_report.docx, synthetic_report.md, vitamin_d.txt; live lookups, real models) | exit 0; 3 of 3 checked; 12 export files + summary; vitamin D: 5 of 5 references found with abstract, SUPPORTS 4 / CONTRADICTS 1 / NEI 2; fixtures' invented DOIs: 4 not found, 3 lookups rate-limited (HTTP 429) — counted as `refs_lookup_failed`, not "not found" |
+| 164 | `python -B -m pytest` | **368 passed, 1 skipped** |
+
+## 2026-10-28 — Retraining (D-071), consistency warning (D-072), AI second check (D-073)
+
+| # | Command | Result |
+|---|---|---|
+| 165 | per-sentence scores, vitamin D claim, Phase 5 model | sentence 8 alone CONTRADICTS (cal. 79 %), 9 CONTRADICTS 63 %, 10 SUPPORTS 84 %; all three CONTRADICTS 71 % |
+| 166 | first measurement of non-significance wording (scratch script) | **wrong** — the regex `n\.?s\.?\b` had no leading word boundary and matched words ending in "-ns"; numbers below replace it |
+| 167 | HealthVer train token lengths | median 63, p95 126, max 245; none over 256 |
+| 168 | `python -m vericite evaluate-healthver-dev --label-model phase5_label_predictor_seed42` | given evidence 0.574, pipeline 0.456, 1,588 no evidence — identical to Phase 6 (code checked) |
+| 169 | `build-mixed-label-data`; `train-label --config configs/label_predictor_mixed.json` | 11,639 examples; val macro-F1 epoch 1 0.861 / **2 0.870** / 3 0.850; best epoch 2; 44.3 min; peak 3,818 MiB |
+| 170 | corrected measurement (consistency regex) | non-significance wording: SciFact val 9 pairs (3 wrong) vs 22/109 elsewhere; HealthVer dev 5 (3 wrong) vs 110/324; SciFact train 40, HealthVer train 134 |
+| 171 | D-072 rules on 447 development verdicts | narrow rule 0 fires; SUPPORTS rule 0 fires (dropped); broad rule 5/11 wrong vs 51/143 overall (not used); vitamin D case flagged |
+| 172 | `evaluate-label --label-model label_predictor_scifact_healthver_seed42` | gold F1 0.870; selected acc 0.797 F1 0.785; pipeline abstract-rationalized F1 **0.703** (Phase 5: 0.732) |
+| 173 | `evaluate-healthver-dev --label-model label_predictor_scifact_healthver_seed42` | given evidence **0.831** (0.574); pipeline **0.497** (0.456); 1,588 no evidence |
+| 174 | adoption rule | fails on SciFact (−0.029 > 0.01) → Phase 5 model kept |
+| 175 | vitamin D case, both models | retrained model still CONTRADICTS (0.76; sentence 8 alone 0.89) |
+| 176 | OpenAI spec: `curl` raw.githubusercontent.com/openai/openai-openapi/master/openapi.yaml, parsed with `yaml.safe_load` (`python -I`) | v2.3.0; POST /v1/responses; bearer auth; text.format json_schema strict; `store` default true; `output_text` SDK-only; gpt-4o-mini listed |
+| 177 | `pytest tests/test_consistency.py tests/test_judge.py` + 3 judge mutations (quote check off, store true, send all rows) | 15 + 17 passed; all 3 caught |
+| 178 | real AI second check on the vitamin D report (CPU, gpt-4o-mini, 4 doubtful rows, store=false) | misread CONTRADICTS → SUPPORTS (quotes found); NEI → SUPPORTS (quotes found); one AI CONTRADICTS blocked (quotes not found); only api.openai.com/v1/responses contacted |
+| 179 | `python -B -m pytest` | 1 failed: Phase 12 test forbade "openai" anywhere → narrowed (only judge.py may contact api.openai.com; other names still forbidden) + new test: AI check off by default → **401 passed, 1 skipped** |
+| 180 | D-074: app runs the second check automatically (scope from `.env`, default all); no switch, no key field; `tests/conftest.py` forces it off for tests | 3 expected test failures (old checkbox / wording) → rewritten; **404 passed, 1 skipped** |
+| 181 | real run, vitamin D report, model (cuda) then OpenAI gpt-4o-mini on all 7 verified pairs | 7 requests; 5 agree; b2-s1-r3 CONTRADICTS → SUPPORTS, b3-s2-r1 NEI → SUPPORTS (quotes found) |

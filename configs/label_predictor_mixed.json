@@ -1,0 +1,30 @@
+{
+  "experiment_name": "label_predictor_scifact_healthver_seed42",
+  "seed": 42,
+  "pretrained": {
+    "name": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+    "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb"
+  },
+  "max_length": 256,
+  "precision": "fp32",
+  "freeze_embeddings": true,
+  "gradient_checkpointing": true,
+  "batch_size": 8,
+  "gradient_accumulation_steps": 2,
+  "learning_rate": 2e-05,
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.1,
+  "max_grad_norm": 1.0,
+  "epochs": 3,
+  "class_weights": null,
+  "eval_batch_size": 32,
+  "log_every_steps": 10,
+  "notes": {
+    "why": "D-071: more training signal for non-significant results and NEI (HealthVer train: 2,867 pairs with non-significance wording vs 307 in SciFact train)",
+    "data": "SciFact train label examples (unchanged) + all 10,590 HealthVer train pairs; HealthVer dev/test and SciFact dev not used",
+    "epochs": "3 (11,639 examples = about 727 optimiser steps per epoch); best epoch by SciFact validation macro-F1 (gold evidence), as in Phase 5",
+    "max_length": "HealthVer train claim+snippet: median 63, max 245 tokens; none over 256 (TEST_LOG run 167)",
+    "same_as_phase5": "every other setting unchanged (configs/label_predictor.json)"
+  },
+  "train_file": "train_label_scifact_healthver.jsonl"
+}

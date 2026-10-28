@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from vericite import __version__
+from vericite.calibration import load_calibration, scaled
+from vericite.consistency import consistency_warning
 from vericite.lookup.resolve import Resolver, lookup_mapping
 from vericite.report.schema import ReportMapping
 
@@ -48,6 +50,8 @@ class ReportCheck:
     rows: tuple
     resolutions: tuple
     model_calls: int  # distinct (claim, abstract) inputs actually sent to the pipeline
+    calibration: dict | None = None  # D-069: temperature, where it was fitted and its measured ECE; None = not applied
+    ai_judge: dict | None = None  # D-073: provider, model, rule and counts when the AI judge was used
 
     def counts(self) -> dict:
         statuses, verdicts = {}, {}
@@ -201,9 +205,16 @@ def verify_mapping(looked_up: ReportMapping, pipeline, models: ModelStatus, prog
     """Verification step on an already looked-up mapping (the app runs lookup, lets the user
     choose candidates, then calls this)."""
     rows, calls = verify_rows(looked_up, pipeline if models.available else None, progress)
+    calibration = load_calibration(models.detail.get("label_sha256")) if models.available else None
+    if calibration:
+        rows = tuple(replace(row, calibrated_scores=scaled(row.scores, calibration["temperature"])) if row.scores
+                     else row for row in rows)
+    rows = tuple(replace(row, consistency_warning=consistency_warning(
+        row.claim_text_for_model, row.verdict, [item["text"] for item in row.evidence])) if row.verdict else row
+        for row in rows)
     return ReportCheck(
         report_filename=looked_up.report_filename, file_type=looked_up.file_type,
         checked_at=clock().isoformat(timespec="seconds"), vericite_version=__version__, git_commit=git_commit(),
         models=models, score_note=SCORE_NOTE, warnings=looked_up.warnings,
         extraction_warnings=looked_up.extraction_warnings, references=looked_up.references, rows=rows,
-        resolutions=looked_up.resolutions, model_calls=calls)
+        resolutions=looked_up.resolutions, model_calls=calls, calibration=calibration)

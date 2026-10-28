@@ -13,7 +13,7 @@
 | Models in use | selector `checkpoints/finetuned/phase4_rationale_selector_seed42` (threshold 0.15); label predictor `checkpoints/finetuned/phase5_label_predictor_seed42` |
 | Locked until final evaluation (Phase 13, D-062) | official SciFact dev **and** HealthVer test |
 | Next allowed phase | **Phase 13 — final held-out evaluation** (D-062); prompt in `docs/NEXT_PHASE_PROMPT.md`; start when the team says so |
-| Git | branch `main`, no remote; Phase 12 `67fda9b`; Phase 11 `38e97b5`; Phase 10 `01e37a3` |
+| Git | branch `main`, no remote; fixes D-066–D-068 `1aea202`; Phase 12 `67fda9b`; Phase 11 `38e97b5` |
 
 ## Phase plan (D-047, shifted by D-050 and D-062)
 0–12 ✔ · **13 final held-out evaluation** (SciFact dev,
@@ -35,15 +35,16 @@ HealthVer test, real-report set D-028; once, frozen) · 14 hardening, documentat
   export (`PHASE_12.md`, D-061–D-063).
 
 ## Test evidence
-`python -m pytest` → **341 passed, 1 skipped** (live API test; TEST_LOG run 150).
+`python -m pytest` → **404 passed, 1 skipped** (live API test; TEST_LOG run 180).
 
 ## Actual results (validation / HealthVer DEV — not held-out; unchanged since Phase 6)
 Oracle pipeline abstract-rationalized F1 0.732 (TF-IDF 0.314); BM25 top-3 0.486; HealthVer dev
 given-evidence macro-F1 0.574; HealthVer dev pipeline 0.456.
 
 ## Blockers / decisions needed
-- Uncommitted since `67fda9b`: D-066 (reference heading inside a paragraph), D-067 (PubMed
-  second abstract source) and D-068 (readable, verifiable Markdown export), made after Phase 12 approval at the team's request.
+- Uncommitted: D-069 calibration, D-070 demo features, D-071 retraining (not adopted), D-072 consistency
+  warning, D-073/D-074 OpenAI second check (on by default in the app when a key is in .env).
+- D-066–D-068 (made after Phase 12 approval at the team's request) committed as `1aea202`.
 - Phase 12 approved (D-065) after review fixes B1, R1–R6 (D-064). **Still to do:** a teammate runs the
   manual real-browser steps in `docs/PHASE_12_APPROVAL_REVIEW.md` once and records them in TEST_LOG.
 - Phase 11 review items #1, #2, #6 fixed in Phase 12; #3–#5, #7 still open (`PROJECT_STATE.json`).

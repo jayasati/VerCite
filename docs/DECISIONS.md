@@ -852,5 +852,138 @@ lower case, only letters/digits, spaces collapsed). Measured on hand-made title 
   lower-case letter, digit, `)`, `%` or `]` and precedes a capitalised word; numbers like 0.95 and "U.S." are
   untouched. Applied when parsing PubMed and again when an abstract is used, so older cached copies are fixed.
 
+## D-069 — Calibrated confidence by temperature scaling (2026-10-27, team: "do this ... in order")
+- **What:** one temperature T divides the label model's logits before the softmax (computed from the stored
+  softmax: softmax(log p / T)). The top label never changes, so **verdicts are unchanged**; only the
+  confidence shown changes. No retraining; the Phase 6 pipeline (D-046) is untouched — scaling is applied
+  afterwards in `report/check.py` and stored separately (`calibrated_scores`; raw `scores` unchanged).
+- **Data (development only):** Phase 6 outputs of the SciFact **validation** split and HealthVer **dev**.
+  SciFact dev and HealthVer test stay locked (D-005, D-037).
+- **Rule fixed before the numbers were seen:** use in the app only if the out-of-fold ECE (5 folds grouped by
+  claim) improves and HealthVer dev ECE does not get worse.
+- **Disclosure — pool changed after seeing results:** the pool fixed in advance was settings A+B (215 pairs; B =
+  BM25-retrieved, mostly uncited abstracts, 44 % accuracy). It passed the rule (out-of-fold ECE 0.485 → 0.042,
+  HealthVer dev 0.303 → 0.188) but gave T = 10.6, squeezing every confidence into about 33–60 % and making
+  HealthVer dev underconfident (mean confidence 48 % vs 66 % accuracy). The team then chose pool A only (claim vs
+  its **cited** paper, 118 pairs, 79 % accuracy) — the situation the app is used in: **T = 2.63**, out-of-fold
+  ECE 0.177 → 0.082, HealthVer dev 0.303 → 0.165 (passes the rule). Both results are kept in
+  `reports/generated/experiments/calibration_label_predictor/metrics.json`; Phase 13 measures the frozen T on
+  held-out data, which is the unbiased test of this choice.
+- **Bound to the model:** `configs/calibration.json` (committed) holds T, the label model's SHA-256 and the
+  measured ECE; it is applied only when the loaded label model has that SHA-256 and `use_in_app` is true.
+- **Shown as:** "confidence 92 % (calibrated)" next to a verdict (page, CSV `calibrated_confidence`, Markdown),
+  with the measured ECE in "About this check"; raw scores stay visible and labelled "not calibrated". No
+  confidence for NEI without selected evidence (the label model did not run). The limitations notice says
+  confidence can still be too high on other kinds of claims (HealthVer dev: 82 % mean confidence vs 66 %
+  accuracy after scaling).
+- **Commands:** `python -m vericite calibrate`; figure `python scripts/plot_reliability.py`
+  (reports/generated/figures/reliability_label_predictor.png).
+
+## D-070 — Demo features: highlighted report, one-file HTML export, folder check (2026-10-27, team)
+- **Highlighted report** (`logic.highlighted_blocks`, `html_export.report_view`): the report's own text with each
+  cited sentence coloured by its result and numbered like the result rows; a sentence citing several papers takes
+  the most serious of its results; uncited sentences get a dotted underline. Positions come from the Phase 9
+  character offsets, so the shown text is exactly the extracted text (tested). In the app it is drawn with
+  `st.html` (Streamlit sanitises with DOMPurify and runs no JavaScript) after our own escaping.
+- **HTML export** (`vericite/app/html_export.py`): one file, inline CSS, light and dark colours, no scripts and no
+  external resources; overview table, highlighted report, cards per pair (claim, reference, paper with links,
+  abstract source, verdict and calibrated confidence, evidence, raw scores), uncited list, "About this check".
+  Every report/paper text is HTML-escaped; links are built from identifiers and percent-encoded. Results are
+  written as words, never colour alone. Clicking a highlighted sentence jumps to its card (`#pair-n`).
+- **Folder check** (`python -m vericite check-folder <folder>`, `vericite/app/batch.py`): every .txt/.md/.docx
+  (not recursive), one model load, one shared resolver (a DOI cited in several reports is looked up once); four
+  exports per report (names include the file type so `a.md` and `a.txt` do not collide) plus `summary.csv` and
+  `summary.md` with result counts and reference outcomes per report (`refs_cited`, found with abstract, not found,
+  wrong paper, need review, no abstract, lookup failed) and a TOTAL row. A failing file never stops the others.
+  Default output `reports/generated/batch/<folder>` (git-ignored). Exit 0 / 2 (no reports, bad abstracts file) /
+  3 (no models).
+- **Not verified in a real browser:** the in-app jump from a highlighted sentence to its row (`#pair-n` anchors
+  before each expander); the exported HTML's jumps are checked by parsing (every link has a target).
+
+## D-071 — Label predictor retrained on SciFact + HealthVer train: NOT adopted (2026-10-28, team: "do 1 2 and 4")
+- **Training:** SciFact train label examples (1,049, unchanged) + all HealthVer **train** pairs (10,590; HealthVer
+  NEI snippets exempt from the SciFact-only D-015 rule via `source: healthver`); Phase 5 settings, 3 epochs, epoch
+  chosen on SciFact validation (gold evidence): epoch 1 0.861, **epoch 2 0.870**, epoch 3 0.850 (overfitting, so more
+  epochs were not tried); 44 min on the laptop GPU, peak 3,818 MiB. Checkpoint
+  `checkpoints/finetuned/label_predictor_scifact_healthver_seed42` (kept, not used).
+- **Adoption rule fixed before training:** SciFact validation pipeline abstract-rationalized F1 may drop by at most
+  0.01 **and** HealthVer dev pipeline macro-F1 must rise by at least 0.02.
+- **Result:**
+
+  | | Phase 5 model | Retrained |
+  |---|---|---|
+  | SciFact val, gold evidence macro-F1 | 0.866 | 0.870 |
+  | SciFact val, selected evidence macro-F1 | 0.799 | 0.785 |
+  | **SciFact val, pipeline abstract-rationalized F1** | **0.732** | **0.703 (−0.029)** |
+  | HealthVer dev, given evidence macro-F1 | 0.574 | 0.831 (+0.257) |
+  | **HealthVer dev, pipeline macro-F1** | **0.456** | **0.497 (+0.041)** |
+
+  The SciFact condition fails (−0.029 > 0.01), so **the Phase 5 model stays in use** (calibration, error rates and
+  Phase 13 unchanged). The HealthVer gain is large but mostly out of reach in the pipeline because the selector
+  (trained on SciFact) chooses no evidence for 1,588 of 1,917 HealthVer dev pairs.
+- **The reported vitamin D error is not fixed by retraining:** the retrained model still says CONTRADICTS (0.76,
+  was 0.94); sentence 8 alone is still CONTRADICTS 0.89. D-072 (warning) and D-073 (AI second check) address it.
+- **Code kept:** `python -m vericite build-mixed-label-data`, `configs/label_predictor_mixed.json`,
+  `python -m vericite evaluate-healthver-dev --label-model <name>` (reproduces Phase 6 exactly for the old model).
+
+## D-072 — Statistical consistency warning (2026-10-28, team: "do 1 2 and 4 in order")
+- **Why:** the model called "no statistically significant reduction in falls" CONTRADICTED by "decreased the odds
+  ... by 1% ... not statistically significant" (team's vitamin D report). Scored alone, that sentence gives
+  CONTRADICTS 79 %, while "no significant effect on ... falls" gives SUPPORTS 84 %: the model follows the word
+  "decreased", not the statistics.
+- **Measured first (corrects an earlier figure):** my first count of non-significance wording used a regex that also
+  matched words ending in "-ns" (patie**ns**…) and was inflated (51 → **9** SciFact validation pairs; training data
+  307 → **40** SciFact, 2,867 → **134** HealthVer). Corrected: error rate with such evidence 3/9 (SciFact validation)
+  and 3/5 (HealthVer dev) vs 20 % / 34 % elsewhere — higher, but rare. TEST_LOG run 170.
+- **Rule kept (warning only, verdict never changed):** CONTRADICTS + a claim saying there was no (significant)
+  effect + evidence reporting a non-significant result → "Likely misread …", row listed first. On 447 development
+  verdicts it fired 0 times (no false alarms, no further confirmation); kept because it catches the reported case.
+- **Rules rejected by the data:** "SUPPORTS for a 'significant' claim with non-significant evidence" never fired;
+  "any CONTRADICTS with non-significant evidence" was wrong 5/11 vs 51/143 overall — not predictive.
+- **General note added instead (data-backed):** with every CONTRADICTS / SUPPORTS verdict, how often that kind of
+  verdict was wrong on development data (CONTRADICTS 51/143 = 36 %, SUPPORTS 68/275 = 25 %; Phase 5 label model —
+  recompute if the model changes).
+
+## D-073 — AI second check by OpenAI for doubtful verdicts (2026-10-28, team choices asked and answered)
+- **Team choices:** provider OpenAI; automatic for doubtful rows when switched on; the AI's label **replaces** the
+  verdict when they disagree. Implemented with safeguards: **off by default** (app checkbox, `--ai-judge` flag);
+  replacement only if every sentence the AI quotes is found in the abstract; the model's verdict kept in
+  `model_verdict` and shown; calibrated confidence hidden for replaced verdicts (it describes the model).
+- **Doubtful:** model verdict CONTRADICTS or NEI, a D-072 warning, or calibrated confidence < 70 %. Others never sent.
+- **API, from OpenAI's official OpenAPI specification** (github.com/openai/openai-openapi v2.3.0; the docs site
+  answered 403): `POST https://api.openai.com/v1/responses`, bearer key, `text.format` json_schema with
+  `strict: true`, answer read from `output[].content[]` items of type `output_text` (the `output_text` field is
+  SDK-only). `store` defaults to true (kept ≥ 30 days) → VeriCite sends **`store: false`**. Model: `OPENAI_MODEL` from
+  `.env` (here gpt-4o-mini, listed in the spec) or `VERICITE_JUDGE_MODEL`.
+- **Privacy change (supersedes the "never send report text" invariant only when switched on):** each doubtful row's
+  claim sentence and its paper's abstract go to OpenAI. The key is only in the Authorization header; nothing else
+  of the report is sent (tested). Offline mode never uses it.
+- **First real run (team's vitamin D report, 4 doubtful rows):** corrected the misread CONTRADICTS to SUPPORTS
+  (quotes found), changed one NEI to SUPPORTS (quotes found), and was **blocked** once — it answered CONTRADICTS for a
+  sentence the abstract does not address, with paraphrased (not found) quotes, so NEI was kept. One report is not an
+  accuracy result; the combined system is not yet measured on development data.
+- **Evaluation consequence:** Phase 13 must report both the model alone and model + AI second check.
+
+## D-074 — AI second check on by default for the demo; key only in .env (2026-10-28, team)
+- **Team request:** "add the llm api key as verifier dont show on frontend but after verification by our model the
+  llm also check and after both verification it will show to the frontend".
+- **Now:** no switch and no key field in the app. The key is read only from `.env` (never shown, logged or exported).
+  After VeriCite's model has verified the pairs, the OpenAI check runs on **every verified pair** (`VERICITE_AI_CHECK`
+  = `all`, default; `doubtful` or `off` possible in `.env`), and the results page appears after both steps. The
+  D-073 safeguards are unchanged: the AI replaces a verdict only when it disagrees **and** every sentence it quotes is
+  in the abstract; the model's verdict stays in `model_verdict`.
+- **Kept visible on purpose:** one line per changed verdict ("AI second check … said SUPPORTS … VeriCite's model said
+  CONTRADICTS") and one summary line, plus the privacy note. Hiding that an outside AI decided a verdict, or that
+  report text leaves the laptop, would mislead users and examiners.
+- **Privacy consequence (supersedes D-045 for this case):** with an OpenAI key in `.env`, every verified sentence and its
+  abstract are sent to OpenAI (`store: false`). `VERICITE_AI_CHECK=off` restores fully local checking.
+- **Command line:** `--ai-judge` stays an explicit flag (batch runs and evaluations never send text by surprise).
+- **Tests can never call OpenAI:** `tests/conftest.py` sets `VERICITE_AI_CHECK=off` and a blank key for every test;
+  page tests install a fake judge.
+- **Real run (team's vitamin D report):** model then AI on all 7 pairs; 5 agreements, the misread CONTRADICTS → SUPPORTS,
+  one NEI → SUPPORTS (quotes found in both changes).
+- **Evaluation:** what the app now shows is the combined system (model + AI). Phase 13 must evaluate it as such,
+  next to the model alone.
+
 ## Pending decisions (need team approval; not decided)
 - (P-14 resolved by D-061; P-16 by D-067; P-17 by D-063.)

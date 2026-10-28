@@ -123,6 +123,31 @@ the paper cache (`data/cache/papers.sqlite`, cleared from the sidebar). Demo wit
 **Offline** and upload `tests/fixtures/check/synthetic_abstracts.json` in the sidebar, then the report
 `tests/fixtures/check/synthetic_report.md`. Walkthrough: `docs/PHASE_REPORTS/PHASE_12.md`.
 
+### Check a folder of reports, and the HTML report
+
+```bash
+python -m vericite check-folder my_reports/                  # every .txt/.md/.docx; one HTML per report + summary.csv
+python -m vericite check-folder my_reports/ --output-dir results/
+```
+
+Each report gets a one-file HTML page (open it in any browser or send it): the report with each cited sentence
+coloured by its result (click it to jump to the evidence), cards with the paper links and evidence, and the
+calibrated confidence. The app offers the same HTML as a download. `summary.md` / `summary.csv` compare the
+reports: results and how many cited references were found, not found, the wrong paper or without abstract.
+
+### AI second check (OpenAI)
+
+Put `OPENAI_API_KEY=...` in `.env` (never commit it). After VeriCite's own model has checked each sentence, an OpenAI
+model checks it again; if it disagrees **and** the abstract sentences it quotes really exist, its verdict is shown
+(the model's verdict is still listed). This sends each checked sentence and its abstract to OpenAI (`store: false`).
+`VERICITE_AI_CHECK=off` in `.env` keeps everything on the laptop; `doubtful` checks only CONTRADICTS / NEI / unsure rows.
+
+### Calibrated confidence
+
+`python -m vericite calibrate` fits one temperature on the validation split (`configs/calibration.json`, committed);
+`python scripts/plot_reliability.py` draws the reliability diagram. Verdicts do not change; the app shows
+"confidence 92 % (calibrated)" next to a verdict. See `docs/EVALUATION.md` and D-069 for how it was chosen.
+
 ### Check a whole report from the command line (Phase 11, needs the two checkpoints; GPU optional)
 
 ```bash

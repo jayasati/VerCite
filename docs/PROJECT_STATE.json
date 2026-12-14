@@ -677,10 +677,11 @@
     "D-071",
     "D-072",
     "D-073",
-    "D-074"
+    "D-074",
+    "D-075"
   ],
   "pending_decisions": [],
-  "git_commit_if_any": "1aea202 (D-066..D-068 fixes); 67fda9b (Phase 12 + review fixes + approval); 38e97b5 (Phase 11 + approval); 01e37a3 (Phase 10); 0436100 (Phases 8-9); a2ff038 (Phase 7) and earlier",
+  "git_commit_if_any": "e8847b5 (D-069..D-074); 1aea202 (D-066..D-068 fixes); 67fda9b (Phase 12 + review fixes + approval); 38e97b5 (Phase 11 + approval); 01e37a3 (Phase 10); 0436100 (Phases 8-9); a2ff038 (Phase 7) and earlier",
   "git": {
     "initialised": true,
     "branch": "main",
@@ -824,5 +825,41 @@
     "default": "on in the app when OPENAI_API_KEY is in .env (VERICITE_AI_CHECK=all)",
     "store": false,
     "decision": "D-073, D-074"
+  },
+  "combined_system_development": {
+    "scifact_validation_187": {
+      "model": [
+        0.802,
+        0.799
+      ],
+      "model_plus_ai_all": [
+        0.775,
+        0.771
+      ],
+      "ai_alone": [
+        0.791,
+        0.784
+      ],
+      "fixed": 17,
+      "broke": 22
+    },
+    "healthver_dev_sample_500": {
+      "model": [
+        0.61,
+        0.472
+      ],
+      "model_plus_ai_all": [
+        0.708,
+        0.66
+      ],
+      "ai_alone": [
+        0.714,
+        0.664
+      ],
+      "fixed": 76,
+      "broke": 27
+    },
+    "metric": "accuracy, macro-F1 per claim-abstract pair",
+    "judge": "gpt-4o-mini"
   }
 }

@@ -143,17 +143,27 @@ def is_doubtful(row) -> bool:
     return confidence is not None and confidence < LOW_CONFIDENCE
 
 
+def decide(model_label: str, answer: dict | None, abstract_sentences: list[str]) -> tuple[str, bool, bool]:
+    """THE replacement rule, shared by the app and the evaluation (D-073):
+    (final label, AI used?, quotes found?). The AI wins only if it disagrees and its quotes are real."""
+    if answer is None:
+        return model_label, False, False
+    found = quotes_found(answer["quotes"], abstract_sentences)
+    used = answer["label"] != model_label and found
+    return (answer["label"] if used else model_label), used, found
+
+
 def judged_row(row, response: ProviderResponse, model: str, abstract_sentences: list[str]):
     record = {"provider": "openai", "model": model, "sent": "the claim sentence and the cited paper's abstract"}
     if response.outcome != FOUND:
         return replace(row, ai_judgement={**record, "outcome": response.reason, "detail": response.detail, "used": False})
     answer = response.data
-    found = quotes_found(answer["quotes"], abstract_sentences)
+    final, used, found = decide(row.verdict, answer, abstract_sentences)
     record.update(outcome="answered", label=answer["label"], reason=answer["reason"], quotes=answer["quotes"],
                   quotes_found=found, agrees=answer["label"] == row.verdict)
-    if answer["label"] == row.verdict or not found:
+    if not used:
         return replace(row, ai_judgement={**record, "used": False})
-    return replace(row, ai_judgement={**record, "used": True}, model_verdict=row.verdict, verdict=answer["label"],
+    return replace(row, ai_judgement={**record, "used": True}, model_verdict=row.verdict, verdict=final,
                    verdict_reason=OVERRIDE_REASON)
 
 

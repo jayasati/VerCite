@@ -339,6 +339,8 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("build-mixed-label-data", help="D-071: SciFact train + HealthVer train label examples in one file")
     healthver_dev = commands.add_parser("evaluate-healthver-dev", help="D-071: Phase 6 HealthVer dev settings for any label model")
     healthver_dev.add_argument("--label-model", required=True, help="folder name under checkpoints/finetuned/")
+    ai_eval = commands.add_parser("evaluate-ai-check", help="D-075: model vs model + OpenAI second check on development data (uses the API)")
+    ai_eval.add_argument("--healthver-sample", type=int, default=500)
     commands.add_parser("calibrate", help="fit temperature scaling on validation outputs of Phase 6; writes configs/calibration.json (D-069)")
     commands.add_parser("train-rationale", help="train the rationale selector (validation split only)")
 
@@ -386,6 +388,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_json("vericite.label_retraining", "build_mixed_label_data")
     if args.command == "evaluate-healthver-dev":
         return run_json("vericite.label_retraining", "evaluate_healthver_dev", label_model=args.label_model)
+    if args.command == "evaluate-ai-check":
+        return run_json("vericite.ai_check_evaluation", "run_ai_check_evaluation", healthver_sample=args.healthver_sample)
     if args.command == "calibrate":
         return run_json("vericite.calibration", "run_calibration")
     if args.command == "train-rationale":

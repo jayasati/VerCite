@@ -442,3 +442,18 @@ fba08f8f8b209a8f40d50a460bdd53613c637f850fb3b4ea53490c4a8fb29b77  phase5_label_e
 | 179 | `python -B -m pytest` | 1 failed: Phase 12 test forbade "openai" anywhere → narrowed (only judge.py may contact api.openai.com; other names still forbidden) + new test: AI check off by default → **401 passed, 1 skipped** |
 | 180 | D-074: app runs the second check automatically (scope from `.env`, default all); no switch, no key field; `tests/conftest.py` forces it off for tests | 3 expected test failures (old checkbox / wording) → rewritten; **404 passed, 1 skipped** |
 | 181 | real run, vitamin D report, model (cuda) then OpenAI gpt-4o-mini on all 7 verified pairs | 7 requests; 5 agree; b2-s1-r3 CONTRADICTS → SUPPORTS, b3-s2-r1 NEI → SUPPORTS (quotes found) |
+
+## 2026-10-28 — Combined system on development data (D-075)
+
+| # | Command | Result |
+|---|---|---|
+| 182 | refactor: replacement rule moved to `judge.decide` (used by app and evaluation) | `pytest tests/test_judge.py` 20 passed |
+| 183 | expected model-alone baseline from Phase 6 predictions (setting A) | accuracy 0.8021, macro-F1 0.799 |
+| 184 | `python -m vericite evaluate-ai-check --healthver-sample 500` (cuda, gpt-4o-mini, 687 requests, answers saved) | exit 0; 0 failures; SciFact val model 0.802/0.799 (= Phase 6), +AI all 0.775/0.771, doubtful 0.781/0.778, AI alone 0.791/0.784, fixed 17 / broke 22; HealthVer dev sample model 0.610/0.472, +AI all 0.708/0.660, doubtful 0.706/0.656, AI alone 0.714/0.664, fixed 76 / broke 27; quote check blocked 11 (AI right 7) and 23 (AI right 12) |
+
+## 2026-10-28 — Demo contradiction prompts (docs/DEMO_CONTRADICTION_PROMPTS.md)
+
+| # | Command | Result |
+|---|---|---|
+| 185 | `python -m vericite lookup-report` on 12 trial DOIs, then `python -m vericite check-report <test report> --device cuda` (model alone, no AI check) on 11 hand-written contradicting and 12 faithful sentences | all 12 DOIs resolved with abstracts (Semantic Scholar 8, PubMed 4); 11/11 contradictions → CONTRADICTS (WHI sentence borderline: 0.50 vs SUPPORTS 0.45), 12/12 faithful → SUPPORTS. Demo set we wrote; not an evaluation |
+| 186 | group prompt (docs/DEMO_CONTRADICTION_PROMPTS.md): hand-assembled report with its 11 sentences + 4 linking sentences, `check-report --device cuda` with `VERICITE_AI_CHECK=off` | exit 0; 11 VERIFIED, 4 UNCITED; [1] [4] [7] [8] [11] → CONTRADICTS (0.90–0.91), other 6 → SUPPORTS (0.86–0.95). Demo set we wrote; not an evaluation |

@@ -985,5 +985,21 @@ lower case, only letters/digits, spaces collapsed). Measured on hand-made title 
 - **Evaluation:** what the app now shows is the combined system (model + AI). Phase 13 must evaluate it as such,
   next to the model alone.
 
+## D-075 — Combined system measured on development data (2026-10-28, team: "run the combined system evaluation")
+- **Run:** `python -m vericite evaluate-ai-check` — SciFact validation, every claim with its cited abstracts (187 pairs),
+  and a fixed random sample (seed 42) of 500 of the 1,917 HealthVer dev pairs; Phase 5 model through the Phase 6
+  pipeline, calibration and consistency warning as in the app; OpenAI gpt-4o-mini on every pair (687 requests, 0
+  failures); the app's own replacement rule (`judge.decide`). The model-alone numbers reproduce Phase 6 exactly
+  (SciFact 0.802 / 0.799). SciFact dev and HealthVer test not opened.
+- **Result (accuracy / macro-F1):** SciFact validation — model 0.802 / 0.799, model + AI (all) 0.775 / 0.771, model + AI
+  (doubtful) 0.781 / 0.778, AI alone 0.791 / 0.784; the AI fixed 17 and broke 22 verdicts (mostly true NEI → SUPPORTS:
+  22 vs 9). HealthVer dev sample — model 0.610 / 0.472, model + AI (all) 0.708 / 0.660, (doubtful) 0.706 / 0.656, AI
+  alone 0.714 / 0.664; fixed 76, broke 27.
+- **Quote check:** the AI's quotes were found in 121/187 and 172/500 answers; among disagreements it blocked 11
+  (SciFact; AI right 7, model right 4) and 23 (HealthVer; 12 vs 9) — a safety measure, not an accuracy gain.
+- **Reading:** the AI second check helps where the model is weak (new domain; the SciFact-trained selector often finds no
+  evidence) and slightly hurts where it is strong (SciFact). No setting was changed after seeing these numbers; the
+  app default (`VERICITE_AI_CHECK=all`) is a team decision, and the final evaluation reports both systems.
+
 ## Pending decisions (need team approval; not decided)
 - (P-14 resolved by D-061; P-16 by D-067; P-17 by D-063.)
